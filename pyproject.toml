@@ -1,0 +1,31 @@
+[tool.poetry]
+name = "file-security-service"
+version = "0.1.0"
+description = "Минимальный File Security API"
+authors = []
+packages = [{ include = "file_security" }]
+
+[tool.poetry.dependencies]
+python = ">=3.12,<3.14"
+fastapi = ">=0.115,<1"
+uvicorn = { version = ">=0.34,<1", extras = ["standard"] }
+python-multipart = ">=0.0.20,<1"
+
+[tool.poetry.group.dev.dependencies]
+pytest = ">=8,<10"
+httpx = ">=0.28,<1"
+httpx2 = "^2.13.1"
+
+[build-system]
+requires = ["poetry-core>=2.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.poetry.scripts]
+lint = "file_security.cli:lint"
+test = "file_security.cli:test"
+dev = "file_security.cli:dev"
+
+[tool.file-security]
+host = "0.0.0.0"
+port = 8001
+reload = true
