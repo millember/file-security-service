@@ -24,3 +24,12 @@ class FileTooLargeError(FileSecurityError):
 class FileExtensionNotAllowedError(FileSecurityError):
     code = "file_extension_not_allowed"
     public_message = "Расширение файла не разрешено для этого профиля."
+
+class FileContentMismatchError(FileSecurityError):
+    code = "file_content_mismatch"
+    public_message = "Содержимое файла не соответствует расширению."
+
+
+class FileStructureInvalidError(FileSecurityError):
+    code = "file_structure_invalid"
+    public_message = "Не удалось определить допустимый формат файла."

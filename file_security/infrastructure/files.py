@@ -2,12 +2,11 @@ import tempfile
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
-from sys import path
 from typing import BinaryIO
 
 from file_security.domain.enums import UploadProfile
 from file_security.domain.errors import FileEmptyError, FileNameInvalidError, FileTooLargeError
-from file_security.domain.policies import validate_extension
+from file_security.domain.policies import expected_format
 
 
 BIDI_CHARS = frozenset("\u200e\u200f\u200b\u200c\u200d\u200e\u2066\u2067\u2068\u2069")
@@ -35,7 +34,7 @@ class LocalUploadStore:
             max_size: int,
     ) -> StoredUpload:
         self._validate_filename(filename)
-        extension = validate_extension(filename, profile)
+        extension, _ = expected_format(filename, profile)
         size = 0
 
         with tempfile.NamedTemporaryFile(
