@@ -2,6 +2,7 @@ from io import BytesIO
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from file_security.main import app
 
@@ -14,6 +15,12 @@ def make_docx() -> bytes:
     with ZipFile(buffer, "w", ZIP_DEFLATED) as archive:
         archive.writestr("[Content_Types].xml", "<Types />")
         archive.writestr("word/document.xml", "<w:document />")
+    return buffer.getvalue()
+
+
+def make_jpeg() -> bytes:
+    buffer = BytesIO()
+    Image.new("RGB", (10, 10), "white").save(buffer, format="JPEG")
     return buffer.getvalue()
 
 
@@ -31,7 +38,7 @@ def test_real_pdf_is_detected() -> None:
 
 
 def test_client_content_type_is_not_trusted() -> None:
-    payload = b"\xff\xd8\xff" + b"image-bytes"
+    payload = make_jpeg()
     response = client.post(
         "/v1/files/inspect",
         data={"profile": "photo"},

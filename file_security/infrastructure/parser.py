@@ -1,14 +1,16 @@
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from pathlib import Path
+import tempfile
 from zipfile import BadZipfile, ZipFile
 
 from file_security.domain.enums import UploadFileFormat
 from file_security.domain.errors import FileStructureInvalidError
 from file_security.domain.policies import FORMAT_MIME
 from file_security.domain.value_objects import ParserResult
+from file_security.infrastructure.image_normalizer import normalize_image
 
 
-PARSER_VERSION = "0.5.0"
+PARSER_VERSION = "0.6.0"
 PARSER_TIMEOUT_SECONDS = 5.0
 MAX_UNPACKED_SIZE = 50 * 1024 * 1024
 
@@ -29,13 +31,31 @@ def _parse_file(path: Path, file_format: UploadFileFormat) -> ParserResult:
         _validate_pdf(path)
     elif file_format in {UploadFileFormat.DOCX, UploadFileFormat.XLSX}:
         _validate_ooxml(path, file_format)
+    output_path = path
+    transformed = False
+    if file_format in {
+        UploadFileFormat.JPEG,
+        UploadFileFormat.PNG,
+        UploadFileFormat.WEBP,
+    }:
+        suffix = ".jpg" if file_format is UploadFileFormat.JPEG else f".{file_format.value}"
+        with tempfile.NamedTemporaryFile(
+            prefix="normalized-",
+            suffix=suffix,
+            dir=path.parent,
+            delete=False,
+        ) as output:
+            output_path = Path(output.name)
+        normalize_image(path, output_path, file_format.value)
+        transformed = True
     return ParserResult(
-        path=path,
+        path=output_path,
         format=file_format,
         mime=FORMAT_MIME[file_format],
-        transformed=False,
+        transformed=transformed,
         parser_version=PARSER_VERSION,
     )
+
 def _validate_pdf(path: Path) -> None:
     data = path.read_bytes()
     if not data.startswith(b"%PDF-") or b"%%EOF" not in data[-1024:]:

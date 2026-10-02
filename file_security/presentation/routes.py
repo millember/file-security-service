@@ -47,7 +47,11 @@ def inspect_file(
                 "X-Parser-Version": parsed.parser_version,
                 "X-Transformed": "1" if parsed.transformed else "0",
             },
-            background=BackgroundTask(store.cleanup, Path(upload.path)),
+            background=BackgroundTask(
+                store.cleanup,
+                Path(upload.path),
+                Path(parsed.path),
+            ),
         )
     except Exception:
         store.cleanup(upload.path)

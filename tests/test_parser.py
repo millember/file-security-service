@@ -13,7 +13,7 @@ def test_parser_returns_result(tmp_path: Path) -> None:
     result = parse_file(path, UploadFileFormat.PDF)
     assert result.path == path
     assert result.mime == "application/pdf"
-    assert result.parser_version == "0.5.0"
+    assert result.parser_version == "0.6.0"
 
 
 def test_missing_file_is_rejected(tmp_path: Path) -> None:
