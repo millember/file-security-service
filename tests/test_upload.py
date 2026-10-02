@@ -18,7 +18,7 @@ def make_docx() -> bytes:
 
 
 def test_real_pdf_is_detected() -> None:
-    payload = b"%PDF-1.7\nminimal-for-v02"
+    payload = b"%PDF-1.7\nminimal-for-v05\n%%EOF"
     response = client.post(
         "/v1/files/inspect",
         data={"profile": "document"},
@@ -69,3 +69,13 @@ def test_docx_container_is_detected() -> None:
     )
     assert response.status_code == 200
     assert response.headers["x-detected-format"] == "docx"
+
+
+def test_pdf_without_eof_is_rejected() -> None:
+    response = client.post(
+        "/v1/files/inspect",
+        data={"profile": "document"},
+        files={"file": ("document.pdf", b"%PDF-1.7\nbody", "application/pdf")},
+    )
+    assert response.status_code == 400
+    assert response.json()["code"] == "file_structure_invalid"
