@@ -8,8 +8,8 @@ from file_security.infrastructure.files import LocalUploadStore
 from file_security.presentation.exception_handlers import file_security_error_handler
 from file_security.presentation.routes import router
 
-app = FastAPI(title="File Security Service", version="0.2.0")
-app.state.file_store = LocalUploadStore(Path(tempfile.gettempdir()) / "file-security-v01")
+app = FastAPI(title="File Security Service", version="0.3.0")
+app.state.file_store = LocalUploadStore(Path(tempfile.gettempdir()) / "file-security-v02")
 app.add_exception_handler(FileSecurityError, file_security_error_handler)
 app.include_router(router)
 
