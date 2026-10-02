@@ -39,3 +39,30 @@ poetry run pytest
 
 poetry run uvicorn file_security.main:app --host 0.0.0.0 --port 8000
 ```
+
+## Проверка через curl
+
+Файл `photo.jpg` лежит в папке `file/`. Запускать из корня проекта:
+
+```bash
+curl -X POST http://127.0.0.1:8001/v1/files/inspect \
+  -F "profile=photo" \
+  -F "file=@./file/photo.jpg" \
+  --output checked.jpg
+```
+
+Если запускать из папки `file/`, где лежит сам файл:
+
+```bash
+curl -X POST http://127.0.0.1:8001/v1/files/inspect \
+  -F "profile=photo" \
+  -F "file=@./photo.jpg" \
+  --output checked.jpg
+```
+
+Проверить результат:
+
+```bash
+ls -la checked.jpg
+cat checked.jpg
+```

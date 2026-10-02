@@ -1,22 +1,16 @@
-from fastapi import FastAPI, File, UploadFile
-from fastapi.responses import Response
+from pathlib import Path
+import tempfile
 
-app = FastAPI(title="File Security Service", version="0.1.0")
+from fastapi import FastAPI
 
-@app.get("/health/live", include_in_schema=False)
-def health_live() -> dict[str, str]:
-    return {"status": "ok"}
+from file_security.domain.errors import FileSecurityError
+from file_security.infrastructure.files import LocalUploadStore
+from file_security.presentation.exception_handlers import file_security_error_handler
+from file_security.presentation.routes import router
 
-@app.post("/v1/files/inspect")
-def inspect_file(file: UploadFile = File(...)) -> Response:
-    data = file.file.read()
-    if not data:
-        return Response(status_code=400, content=b"empty file")
-    return Response(
-        content=data,
-        media_type="application/octet-stream",
-        headers={
-            "X-Original-Filename": file.filename or "",
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
+app = FastAPI(title="File Security Service", version="0.2.0")
+app.state.file_store = LocalUploadStore(Path(tempfile.gettempdir()) / "file-security-v01")
+app.add_exception_handler(FileSecurityError, file_security_error_handler)
+app.include_router(router)
+
+

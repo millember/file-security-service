@@ -12,8 +12,11 @@ RUN apt-get update \
 
 ENV PATH="${POETRY_HOME}/bin:${PATH}"
 WORKDIR /app
+
 COPY pyproject.toml ./
 RUN poetry install --only main --no-root --no-interacrion --no-ansi
+
 COPY file_security ./file_security
 RUN poetry install --only main --no-interacrion --no-ansi
-CMD ["poetry", "run", "file_security.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+CMD ["poetry", "run", "uvicorn", "file_security.main:app", "--host", "0.0.0.0", "--port", "8000"]

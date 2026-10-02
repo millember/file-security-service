@@ -1,0 +1,26 @@
+class FileSecurityError(Exception):
+    code = "file_security_error"
+    public_message = "Файл не прошел проверку."
+    status_code = 400
+
+    def __init__(self, *, reason: str = "") -> None:
+        super().__init__(self.public_message)
+        self.reason = reason
+
+
+class FileNameInvalidError(FileSecurityError):
+    code = "file_name_invalid"
+    public_message = "Недопутимое имя файла."
+
+class FileEmptyError(FileSecurityError):
+    code = "file_empty"
+    public_message = "Файл пуст."
+
+class FileTooLargeError(FileSecurityError):
+    code = "file_too_large"
+    public_message = "Размер файла превышает допустимый лимит."
+    status_code = 413
+
+class FileExtensionNotAllowedError(FileSecurityError):
+    code = "file_extension_not_allowed"
+    public_message = "Расширение файла не разрешено для этого профиля."
