@@ -6,9 +6,10 @@ from starlette.background import BackgroundTask
 
 from file_security.domain.enums import UploadProfile
 from file_security.domain.errors import FileContentMismatchError
-from file_security.domain.policies import FORMAT_MIME, PROFILE_MAX_SIZE, expected_format
+from file_security.domain.policies import PROFILE_MAX_SIZE, expected_format
 from file_security.infrastructure.detector import detect_format
 from file_security.infrastructure.files import LocalUploadStore
+from file_security.infrastructure.parser import parse_file
 
 
 router = APIRouter(prefix="/v1", tags=["file-inspection"])
@@ -34,15 +35,17 @@ def inspect_file(
             raise FileContentMismatchError(
                 reason=f"expected={expected.value}, actual={actual.value}"
             )
+        parsed = parse_file(upload.path, actual)
         return FileResponse(
-            path=upload.path,
+            path=parsed.path,
             filename=upload.filename,
-            media_type=FORMAT_MIME[actual],
+            media_type=parsed.mime,
             headers={
-                "X-Detected-Format": actual.value,
+                "X-Detected-Format": parsed.format.value,
                 "X-Detected-Extension": upload.extension,
-                "X-Transformed": "0",
                 "X-Content-Type-Options": "nosniff",
+                "X-Parser-Version": parsed.parser_version,
+                "X-Transformed": "1" if parsed.transformed else "0",
             },
             background=BackgroundTask(store.cleanup, Path(upload.path)),
         )
