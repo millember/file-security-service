@@ -1,0 +1,31 @@
+from dataclasses import dataclass
+from pathlib import Path
+
+from file_security.domain.errors import InspectionUnavailableError
+
+
+@dataclass(frozen=True, slots=True)
+class ScanResult:
+    clean: bool
+    signature: str | None = None
+
+class ClamAVScanner:
+    def __init__(self, client) -> None:
+        self._client = client
+
+    def scan(self, path: Path) -> ScanResult:
+        try:
+            response = self._client.scan(str(path))
+        except Exception as exc:
+            raise InspectionUnavailableError(reason=str(exc)) from exc
+
+        if not response:
+            raise InspectionUnavailableError(reason="empty ClamAV response")
+
+        _, result = next(iter(response.items()))
+        status, signature = result
+        if status == "OK":
+            return ScanResult(clean=True)
+        if status == "FOUND":
+            return ScanResult(clean=False, signature=str(signature))
+        raise InspectionUnavailableError(reason=f"unknown ClamAV status={status}")

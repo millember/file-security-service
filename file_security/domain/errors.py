@@ -33,3 +33,14 @@ class FileContentMismatchError(FileSecurityError):
 class FileStructureInvalidError(FileSecurityError):
     code = "file_structure_invalid"
     public_message = "Не удалось определить допустимый формат файла."
+
+
+class MalwareDetectedError(FileSecurityError):
+    code = "malware_detected"
+    public_message = "В файле обнаружено вредоносное содержимое."
+
+
+class InspectionUnavailableError(FileSecurityError):
+    code = "inspection_unavailable"
+    public_message = "Проверка файла врменно недоступна."
+    status_code = 503

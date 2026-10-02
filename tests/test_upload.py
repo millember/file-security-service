@@ -1,10 +1,20 @@
 from io import BytesIO
 from zipfile import ZIP_DEFLATED, ZipFile
 
+import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
 from file_security.main import app
+from file_security.infrastructure.clamav import ScanResult
+
+class CleanScanner:
+    def scan(self, path) -> ScanResult:
+        return ScanResult(clean=True)
+
+@pytest.fixture(autouse=True)
+def use_clean_scanner(monkeypatch) -> None:
+    monkeypatch.setattr(app.state, "scanner", CleanScanner())
 
 
 client = TestClient(app)

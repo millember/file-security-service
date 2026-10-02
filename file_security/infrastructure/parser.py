@@ -10,7 +10,7 @@ from file_security.domain.value_objects import ParserResult
 from file_security.infrastructure.image_normalizer import normalize_image
 
 
-PARSER_VERSION = "0.6.0"
+PARSER_VERSION = "0.7.0"
 PARSER_TIMEOUT_SECONDS = 5.0
 MAX_UNPACKED_SIZE = 50 * 1024 * 1024
 

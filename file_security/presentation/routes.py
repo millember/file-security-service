@@ -5,7 +5,7 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from file_security.domain.enums import UploadProfile
-from file_security.domain.errors import FileContentMismatchError
+from file_security.domain.errors import FileContentMismatchError, MalwareDetectedError
 from file_security.domain.policies import PROFILE_MAX_SIZE, expected_format
 from file_security.infrastructure.detector import detect_format
 from file_security.infrastructure.files import LocalUploadStore
@@ -36,6 +36,9 @@ def inspect_file(
                 reason=f"expected={expected.value}, actual={actual.value}"
             )
         parsed = parse_file(upload.path, actual)
+        scan = request.app.state.scanner.scan(parsed.path)
+        if not scan.clean:
+            raise MalwareDetectedError(reason=f"signature={scan.signature}")
         return FileResponse(
             path=parsed.path,
             filename=upload.filename,
