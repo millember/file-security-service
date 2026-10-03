@@ -1,14 +1,20 @@
 import secrets
+from typing import Annotated
 
-from fastapi import Header, HTTPException, Request
+from fastapi import Depends, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+bearer_auth = HTTPBearer(auto_error=False)
 
 
 def require_project(
     request: Request,
-    authorization: str | None = Header(default=None),
+    authorization: Annotated[
+        HTTPAuthorizationCredentials | None,
+        Depends(bearer_auth),
+    ],
 ) -> str:
     token = request.app.state.api_token
-    expected = f"Bearer {token}"
-    if authorization is None or not secrets.compare_digest(authorization, expected):
+    if authorization is None or not secrets.compare_digest(authorization.credentials, token):
         raise HTTPException(status_code=401, detail="invalid token")
     return "default-project"
