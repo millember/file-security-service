@@ -5,22 +5,21 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from file_security.main import app
 from file_security.infrastructure.clamav import ScanResult
+from file_security.main import app
+
 
 class CleanScanner:
     def scan(self, path) -> ScanResult:
         return ScanResult(clean=True)
+
 
 @pytest.fixture(autouse=True)
 def use_clean_scanner(monkeypatch) -> None:
     monkeypatch.setattr(app.state, "scanner", CleanScanner())
 
 
-client = TestClient(
-    app,
-    headers={"Authorization": "Bearer dev-project-token"}
-)
+client = TestClient(app, headers={"Authorization": "Bearer dev-project-token"})
 
 
 def make_docx() -> bytes:
@@ -36,10 +35,12 @@ def make_jpeg() -> bytes:
     Image.new("RGB", (10, 10), "white").save(buffer, format="JPEG")
     return buffer.getvalue()
 
+
 def make_png() -> bytes:
     buffer = BytesIO()
     Image.new("RGB", (10, 10), "white").save(buffer, format="PNG")
     return buffer.getvalue()
+
 
 def make_xlsx() -> bytes:
     buffer = BytesIO()
@@ -122,7 +123,6 @@ def test_real_png_is_detected() -> None:
     assert response.status_code == 200
     assert response.headers["x-detected-format"] == "png"
     assert response.headers["content-type"].startswith("image/png")
-
 
 
 def test_xlsx_has_canonical_mime() -> None:

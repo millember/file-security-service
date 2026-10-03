@@ -3,7 +3,6 @@ from pathlib import Path
 from .enums import UploadFileFormat, UploadProfile
 from .errors import FileExtensionNotAllowedError
 
-
 EXTENSION_FORMATS: dict[str, UploadFileFormat] = {
     ".pdf": UploadFileFormat.PDF,
     ".jpg": UploadFileFormat.JPEG,
@@ -17,11 +16,13 @@ EXTENSION_FORMATS: dict[str, UploadFileFormat] = {
 }
 
 PROFILE_FORMATS: dict[UploadProfile, frozenset[UploadFileFormat]] = {
-    UploadProfile.PHOTO: frozenset({
-        UploadFileFormat.JPEG,
-        UploadFileFormat.PNG,
-        UploadFileFormat.WEBP,
-    }),
+    UploadProfile.PHOTO: frozenset(
+        {
+            UploadFileFormat.JPEG,
+            UploadFileFormat.PNG,
+            UploadFileFormat.WEBP,
+        }
+    ),
     UploadProfile.DOCUMENT: frozenset(UploadFileFormat),
 }
 
@@ -36,10 +37,13 @@ FORMAT_MIME: dict[UploadFileFormat, str] = {
     UploadFileFormat.PNG: "image/png",
     UploadFileFormat.WEBP: "image/webp",
     UploadFileFormat.DOC: "application/msword",
-    UploadFileFormat.DOCX: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    UploadFileFormat.DOCX: (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    ),
     UploadFileFormat.XLS: "application/vnd.ms-excel",
-    UploadFileFormat.XLSX: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    UploadFileFormat.XLSX: ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
 }
+
 
 def expected_format(filename: str, profile: UploadProfile) -> tuple[str, UploadFileFormat]:
     extension = Path(filename).suffix.lower()

@@ -11,10 +11,7 @@ class Settings:
 
 def load_settings() -> Settings:
     return Settings(
-        api_token=os.environ.get(
-            "FILE_SECURITY_API_TOKEN",
-            "dev-project-token"
-        ),
+        api_token=os.environ.get("FILE_SECURITY_API_TOKEN", "dev-project-token"),
         clamav_host=os.environ.get("CLAMAV_HOST", "127.0.0.1"),
         clamav_port=int(os.environ.get("CLAMAV_PORT", "3310")),
     )

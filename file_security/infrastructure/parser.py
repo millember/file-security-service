@@ -1,6 +1,7 @@
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
-from pathlib import Path
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
+from pathlib import Path
 from zipfile import BadZipfile, ZipFile
 
 from file_security.domain.enums import UploadFileFormat
@@ -8,7 +9,6 @@ from file_security.domain.errors import FileStructureInvalidError
 from file_security.domain.policies import FORMAT_MIME
 from file_security.domain.value_objects import ParserResult
 from file_security.infrastructure.image_normalizer import normalize_image
-
 
 PARSER_VERSION = "0.7.0"
 PARSER_TIMEOUT_SECONDS = 5.0
@@ -23,6 +23,7 @@ def parse_file(path: Path, file_format: UploadFileFormat) -> ParserResult:
         except FutureTimeout as exc:
             future.cancel()
             raise FileStructureInvalidError(reason="parser timeout") from exc
+
 
 def _parse_file(path: Path, file_format: UploadFileFormat) -> ParserResult:
     if not path.is_file():
@@ -56,17 +57,15 @@ def _parse_file(path: Path, file_format: UploadFileFormat) -> ParserResult:
         parser_version=PARSER_VERSION,
     )
 
+
 def _validate_pdf(path: Path) -> None:
     data = path.read_bytes()
     if not data.startswith(b"%PDF-") or b"%%EOF" not in data[-1024:]:
         raise FileStructureInvalidError(reason="invalid PDF structure")
 
+
 def _validate_ooxml(path: Path, file_format: UploadFileFormat) -> None:
-    required = (
-        "word/document.xml"
-        if file_format is UploadFileFormat.DOCX
-        else "xl/workbook.xml"
-    )
+    required = "word/document.xml" if file_format is UploadFileFormat.DOCX else "xl/workbook.xml"
     try:
         with ZipFile(path) as archive:
             names = set(archive.namelist())

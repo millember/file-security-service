@@ -1,7 +1,10 @@
 from pathlib import Path
+from time import monotonic
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from starlette.background import BackgroundTask
 
 from file_security.domain.enums import UploadProfile
@@ -10,18 +13,18 @@ from file_security.domain.policies import PROFILE_MAX_SIZE, expected_format
 from file_security.infrastructure.detector import detect_format
 from file_security.infrastructure.files import LocalUploadStore
 from file_security.infrastructure.parser import parse_file
+from file_security.monitoring import INSPECTIONS, INSPECTIONS_SECONDS
 from file_security.presentation.dependencies import require_project
-
 
 router = APIRouter(prefix="/v1", tags=["file-inspection"])
 
 
 @router.post("/files/inspect", response_class=FileResponse)
 def inspect_file(
-        request: Request,
-        file: UploadFile = File(...),
-        profile: UploadProfile = Form(...),
-        project: str = Depends(require_project),
+    request: Request,
+    file: Annotated[UploadFile, File()],
+    profile: Annotated[UploadProfile, Form()],
+    project: Annotated[str, Depends(require_project)],
 ) -> FileResponse:
     store: LocalUploadStore = request.app.state.file_store
     upload = store.spool(
@@ -30,6 +33,7 @@ def inspect_file(
         profile=profile,
         max_size=PROFILE_MAX_SIZE[profile],
     )
+    started_at = monotonic()
     try:
         _, expected = expected_format(upload.filename, profile)
         actual = detect_format(upload.path, upload.filename)
@@ -41,6 +45,7 @@ def inspect_file(
         scan = request.app.state.scanner.scan(parsed.path)
         if not scan.clean:
             raise MalwareDetectedError(reason=f"signature={scan.signature}")
+        INSPECTIONS.labels(result="accepted", profile=profile.value).inc()
         return FileResponse(
             path=parsed.path,
             filename=upload.filename,
@@ -59,9 +64,26 @@ def inspect_file(
             ),
         )
     except Exception:
+        INSPECTIONS.labels(result="rejected", profile=profile.value).inc()
         store.cleanup(upload.path)
         raise
+    finally:
+        INSPECTIONS_SECONDS.observe(monotonic() - started_at)
+
 
 @router.get("/health/live", include_in_schema=False)
 def liveness() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@router.get("/health/ready", include_in_schema=False)
+def readiness(request: Request) -> dict[str, str]:
+    scanner = getattr(request.app.state, "scanner", None)
+    if scanner is None or not scanner.ping():
+        raise HTTPException(status_code=503, detail="scanner unavailable")
+    return {"status": "ok"}
+
+
+@router.get("/metrics", include_in_schema=False)
+def metrics() -> Response:
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)

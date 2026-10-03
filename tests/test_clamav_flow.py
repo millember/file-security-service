@@ -10,10 +10,10 @@ class FakeClient:
     def __init__(self, result) -> None:
         self.result = result
 
-    def scan(self, path: str):
+    def instream(self, path: str):
         if isinstance(self.result, Exception):
             raise self.result
-        return {path: self.result}
+        return {"stream": self.result}
 
 
 def test_clean_file(tmp_path: Path) -> None:

@@ -8,7 +8,6 @@ from file_security.domain.enums import UploadProfile
 from file_security.domain.errors import FileEmptyError, FileNameInvalidError, FileTooLargeError
 from file_security.domain.policies import expected_format
 
-
 BIDI_CHARS = frozenset("\u200e\u200f\u200b\u200c\u200d\u200e\u2066\u2067\u2068\u2069")
 
 
@@ -19,6 +18,7 @@ class StoredUpload:
     extension: str
     size: int
 
+
 class LocalUploadStore:
     def __init__(self, work_dir: Path, chink_size: int = 60 * 1024) -> None:
         self._work_dir = work_dir
@@ -26,12 +26,12 @@ class LocalUploadStore:
         self._work_dir.mkdir(parents=True, exist_ok=True)
 
     def spool(
-            self,
-            *,
-            stream: BinaryIO,
-            filename: str,
-            profile: UploadProfile,
-            max_size: int,
+        self,
+        *,
+        stream: BinaryIO,
+        filename: str,
+        profile: UploadProfile,
+        max_size: int,
     ) -> StoredUpload:
         self._validate_filename(filename)
         extension, _ = expected_format(filename, profile)

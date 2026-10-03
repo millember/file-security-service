@@ -12,18 +12,22 @@ class FileNameInvalidError(FileSecurityError):
     code = "file_name_invalid"
     public_message = "Недопутимое имя файла."
 
+
 class FileEmptyError(FileSecurityError):
     code = "file_empty"
     public_message = "Файл пуст."
+
 
 class FileTooLargeError(FileSecurityError):
     code = "file_too_large"
     public_message = "Размер файла превышает допустимый лимит."
     status_code = 413
 
+
 class FileExtensionNotAllowedError(FileSecurityError):
     code = "file_extension_not_allowed"
     public_message = "Расширение файла не разрешено для этого профиля."
+
 
 class FileContentMismatchError(FileSecurityError):
     code = "file_content_mismatch"

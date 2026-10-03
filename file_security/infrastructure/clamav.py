@@ -9,13 +9,15 @@ class ScanResult:
     clean: bool
     signature: str | None = None
 
+
 class ClamAVScanner:
     def __init__(self, client) -> None:
         self._client = client
 
     def scan(self, path: Path) -> ScanResult:
         try:
-            response = self._client.scan(str(path))
+            with path.open("rb") as stream:
+                response = self._client.instream(stream)
         except Exception as exc:
             raise InspectionUnavailableError(reason=str(exc)) from exc
 
@@ -29,3 +31,15 @@ class ClamAVScanner:
         if status == "FOUND":
             return ScanResult(clean=False, signature=str(signature))
         raise InspectionUnavailableError(reason=f"unknown ClamAV status={status}")
+
+    def ping(self) -> bool:
+        try:
+            return self._client.ping() == "PONG"
+        except Exception:
+            return False
+
+    def version(self) -> str:
+        try:
+            return str(self._client.version())
+        except Exception as exc:
+            raise InspectionUnavailableError(reason=str(exc)) from exc
