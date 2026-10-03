@@ -9,6 +9,7 @@ class Settings:
     clamav_enabled: bool
     clamav_host: str
     clamav_port: int
+    policy_version: str
 
 
 def _read_bool(name: str, default: bool) -> bool:
@@ -40,4 +41,5 @@ def load_settings() -> Settings:
         clamav_enabled=_read_bool("FILE_SECURITY_CLAMAV_ENABLED", True),
         clamav_host=os.environ.get("CLAMAV_HOST", "127.0.0.1"),
         clamav_port=int(os.environ.get("CLAMAV_PORT", "3310")),
+        policy_version=os.environ.get("POLICY_VERSION", "1.0.0"),
     )

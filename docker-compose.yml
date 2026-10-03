@@ -5,10 +5,38 @@ services:
       FILE_SECURITY_API_TOKEN: dev-project-token
       CLAMAV_HOST: clamav
       CLAMAV_PORT: "3310"
+      DATABASE_URL: postgresql+psycopg://file_security:file_security@postgres:5432/file_security
     ports:
       - "8001:8001"
     depends_on:
       clamav:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: file_security
+      POSTGRES_USER: file_security
+      POSTGRES_PASSWORD: file_security
+    volumes:
+      - file-security-postgres:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U file_security -d file_security"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build: .
+    command: ["poetry", "run", "alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://file_security:file_security@postgres:5432/file_security
+    depends_on:
+      postgres:
         condition: service_healthy
 
   clamav:
@@ -27,3 +55,4 @@ services:
 
 volumes:
   clamav-data:
+  file-security-postgres:

@@ -3,7 +3,6 @@ import os
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-
 DATABASE_URL = os.environ.get(
     "DATABASE_URL",
     "postgresql+psycopg://file_security:file_security@127.0.0.1:5432/file_security",

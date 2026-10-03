@@ -5,17 +5,16 @@ Revises:
 Create Date: 2026-10-03 20:40:29.156391
 
 """
-from typing import Sequence, Union
+from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = '0001'
-down_revision: Union[str, Sequence[str], None] = None
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = None
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
@@ -27,7 +26,12 @@ def upgrade() -> None:
     sa.Column('project', sa.String(length=128), nullable=False),
     sa.Column('result', sa.String(length=32), nullable=False),
     sa.Column('cache_hit', sa.Boolean(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column(
+        'created_at',
+        sa.DateTime(timezone=True),
+        server_default=sa.text('now()'),
+        nullable=False
+    ),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_file_audit_sha256'), 'file_audit', ['sha256'], unique=False)
@@ -37,7 +41,12 @@ def upgrade() -> None:
     sa.Column('clean', sa.Boolean(), nullable=False),
     sa.Column('parser_version', sa.String(length=32), nullable=False),
     sa.Column('clamav_version', sa.String(length=128), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column(
+        'created_at',
+        sa.DateTime(timezone=True),
+        server_default=sa.text('now()'),
+        nullable=False
+    ),
     sa.PrimaryKeyConstraint('sha256', 'policy_version')
     )
     # ### end Alembic commands ###

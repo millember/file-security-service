@@ -6,10 +6,9 @@ from sqlalchemy import engine_from_config, pool
 
 from file_security.infrastructure.persistence import models  # noqa: F401
 from file_security.infrastructure.persistence.database import (
-    Base,
     DATABASE_URL,
+    Base,
 )
-
 
 # Alembic Config object.
 config = context.config

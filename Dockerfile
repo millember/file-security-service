@@ -14,6 +14,8 @@ COPY pyproject.toml poetry.lock ./
 RUN poetry install --only main --no-root
 
 COPY file_security ./file_security
+COPY alembic.ini ./
+COPY migrations ./migrations
 RUN poetry install --only main \
     && chown -R app:app /app
 
