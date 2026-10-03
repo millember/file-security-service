@@ -1,0 +1,29 @@
+services:
+  app:
+    build: .
+    environment:
+      FILE_SECURITY_API_TOKEN: dev-project-token
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: "3310"
+    ports:
+      - "8001:8001"
+    depends_on:
+      clamav:
+        condition: service_healthy
+
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3310:3310"
+    volumes:
+      - clamav-data:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdscan", "--ping", "1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 120s
+
+volumes:
+  clamav-data:

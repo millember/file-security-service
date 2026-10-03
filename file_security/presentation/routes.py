@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
@@ -10,6 +10,7 @@ from file_security.domain.policies import PROFILE_MAX_SIZE, expected_format
 from file_security.infrastructure.detector import detect_format
 from file_security.infrastructure.files import LocalUploadStore
 from file_security.infrastructure.parser import parse_file
+from file_security.presentation.dependencies import require_project
 
 
 router = APIRouter(prefix="/v1", tags=["file-inspection"])
@@ -20,6 +21,7 @@ def inspect_file(
         request: Request,
         file: UploadFile = File(...),
         profile: UploadProfile = Form(...),
+        project: str = Depends(require_project),
 ) -> FileResponse:
     store: LocalUploadStore = request.app.state.file_store
     upload = store.spool(

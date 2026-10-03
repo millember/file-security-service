@@ -17,7 +17,10 @@ def use_clean_scanner(monkeypatch) -> None:
     monkeypatch.setattr(app.state, "scanner", CleanScanner())
 
 
-client = TestClient(app)
+client = TestClient(
+    app,
+    headers={"Authorization": "Bearer dec-project-token"}
+)
 
 
 def make_docx() -> bytes:
