@@ -38,7 +38,7 @@ FORMAT_MIME: dict[UploadFileFormat, str] = {
     UploadFileFormat.DOC: "application/msword",
     UploadFileFormat.DOCX: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     UploadFileFormat.XLS: "application/vnd.ms-excel",
-    UploadFileFormat.XLSX: "application/vnd.openxmlformats-officedocument.spredsheetml.sheet",
+    UploadFileFormat.XLSX: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 }
 
 def expected_format(filename: str, profile: UploadProfile) -> tuple[str, UploadFileFormat]:
