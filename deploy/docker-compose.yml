@@ -1,6 +1,8 @@
 services:
   clamav:
     image: clamav/clamav:stable
+    profiles:
+      - clamav
     restart: unless-stopped
 
     volumes:
@@ -22,15 +24,13 @@ services:
 
     environment:
       FILE_SECURITY_API_TOKEN: ${FILE_SECURITY_API_TOKEN}
+      FILE_SECURITY_ROOT_PATH: ${FILE_SECURITY_ROOT_PATH:-/file-security}
+      FILE_SECURITY_CLAMAV_ENABLED: ${FILE_SECURITY_CLAMAV_ENABLED:-true}
       CLAMAV_HOST: clamav
       CLAMAV_PORT: "3310"
 
-    depends_on:
-      clamav:
-        condition: service_healthy
-
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
 
     networks:
       - file-security-backend
@@ -40,4 +40,3 @@ volumes:
 
 networks:
   file-security-backend:
-

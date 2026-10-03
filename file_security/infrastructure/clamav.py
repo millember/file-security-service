@@ -10,6 +10,17 @@ class ScanResult:
     signature: str | None = None
 
 
+class DisabledScanner:
+    def scan(self, path: Path) -> ScanResult:
+        return ScanResult(clean=True)
+
+    def ping(self) -> bool:
+        return True
+
+    def version(self) -> str:
+        return "disabled"
+
+
 class ClamAVScanner:
     def __init__(self, client) -> None:
         self._client = client

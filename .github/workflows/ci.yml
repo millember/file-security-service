@@ -181,4 +181,6 @@ jobs:
           DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
           GHCR_DEPLOY_USER: ${{ secrets.GHCR_DEPLOY_USER }}
           GHCR_DEPLOY_TOKEN: ${{ secrets.GHCR_DEPLOY_TOKEN }}
+          FILE_SECURITY_CLAMAV_ENABLED: ${{ secrets.FILE_SECURITY_CLAMAV_ENABLED }}
+          FILE_SECURITY_ROOT_PATH: ${{ secrets.FILE_SECURITY_ROOT_PATH }}
         run: bash scripts/deploy.sh

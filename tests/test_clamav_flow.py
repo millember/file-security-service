@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from file_security.domain.errors import InspectionUnavailableError
-from file_security.infrastructure.clamav import ClamAVScanner
+from file_security.infrastructure.clamav import ClamAVScanner, DisabledScanner
 
 
 class FakeClient:
@@ -36,3 +36,13 @@ def test_unavailable_scanner_fails_closed(tmp_path: Path) -> None:
     path.write_bytes(b"data")
     with pytest.raises(InspectionUnavailableError):
         ClamAVScanner(FakeClient(ConnectionError())).scan(path)
+
+
+def test_disabled_scanner_accepts_file(tmp_path: Path) -> None:
+    path = tmp_path / "file"
+    path.write_bytes(b"data")
+    scanner = DisabledScanner()
+
+    assert scanner.scan(path).clean is True
+    assert scanner.ping() is True
+    assert scanner.version() == "disabled"

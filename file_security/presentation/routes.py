@@ -56,6 +56,9 @@ def inspect_file(
                 "X-Content-Type-Options": "nosniff",
                 "X-Parser-Version": parsed.parser_version,
                 "X-Transformed": "1" if parsed.transformed else "0",
+                "X-Malware-Scan": (
+                    "enabled" if request.app.state.malware_scanning_enabled else "disabled"
+                ),
             },
             background=BackgroundTask(
                 store.cleanup,

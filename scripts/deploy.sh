@@ -27,6 +27,22 @@ chmod 600 "${HOME}/.ssh/id_ed25519" "${HOME}/.ssh/known_hosts"
 
 ssh_target="${DEPLOY_USER}@${DEPLOY_HOST}"
 ssh_options=(-p "${DEPLOY_PORT}")
+clamav_enabled="${FILE_SECURITY_CLAMAV_ENABLED:-true}"
+root_path="${FILE_SECURITY_ROOT_PATH:-/file-security}"
+
+case "${clamav_enabled,,}" in
+  1|true|yes|on|0|false|no|off)
+    ;;
+  *)
+    echo "FILE_SECURITY_CLAMAV_ENABLED must be a boolean value" >&2
+    exit 1
+    ;;
+esac
+
+if [[ ! "${root_path}" =~ ^/[A-Za-z0-9._~/-]+$ || "${root_path}" == */ ]]; then
+  echo "FILE_SECURITY_ROOT_PATH must be an absolute URL path without a trailing slash" >&2
+  exit 1
+fi
 
 ssh "${ssh_options[@]}" "${ssh_target}" "mkdir -p /opt/file-security/deploy"
 scp -P "${DEPLOY_PORT}" deploy/docker-compose.yml \
@@ -35,10 +51,13 @@ scp -P "${DEPLOY_PORT}" deploy/docker-compose.yml \
 printf '%s' "${GHCR_DEPLOY_TOKEN}" | ssh "${ssh_options[@]}" "${ssh_target}" \
   "docker login ghcr.io --username '${GHCR_DEPLOY_USER}' --password-stdin"
 
-ssh "${ssh_options[@]}" "${ssh_target}" bash -s -- "${FILE_SECURITY_IMAGE}" <<'REMOTE_SCRIPT'
+ssh "${ssh_options[@]}" "${ssh_target}" bash -s -- \
+  "${FILE_SECURITY_IMAGE}" "${clamav_enabled}" "${root_path}" <<'REMOTE_SCRIPT'
 set -euo pipefail
 
 readonly image="$1"
+readonly clamav_enabled="$2"
+readonly root_path="$3"
 readonly deploy_directory="/opt/file-security/deploy"
 
 cd "${deploy_directory}"
@@ -49,18 +68,30 @@ if [[ ! -f .env ]]; then
 fi
 
 printf 'FILE_SECURITY_IMAGE=%s\n' "${image}" > .release.env
+printf 'FILE_SECURITY_CLAMAV_ENABLED=%s\n' "${clamav_enabled}" >> .release.env
+printf 'FILE_SECURITY_ROOT_PATH=%s\n' "${root_path}" >> .release.env
 
-docker compose \
-  --env-file .env \
-  --env-file .release.env \
-  -f docker-compose.yml \
-  pull
+compose_options=(
+  --project-name file-security-service
+  --env-file .env
+  --env-file .release.env
+  -f docker-compose.yml
+)
 
-docker compose \
-  --env-file .env \
-  --env-file .release.env \
-  -f docker-compose.yml \
-  up -d
+case "${clamav_enabled,,}" in
+  1|true|yes|on)
+    compose_options+=(--profile clamav)
+    ;;
+  0|false|no|off)
+    ;;
+  *)
+    echo "FILE_SECURITY_CLAMAV_ENABLED must be a boolean value" >&2
+    exit 1
+    ;;
+esac
+
+docker compose "${compose_options[@]}" pull
+docker compose "${compose_options[@]}" up -d --remove-orphans
 
 for attempt in $(seq 1 60); do
   if curl --fail --silent http://127.0.0.1:8001/v1/health/ready >/dev/null; then
