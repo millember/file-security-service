@@ -7,10 +7,10 @@ from file_security.infrastructure.parser import PARSER_VERSION, parse_file
 
 class LocalParser:
     def parse(
-            self,
-            path: Path,
-            file_format: UploadFileFormat,
-              ) -> ParserResult:
+        self,
+        path: Path,
+        file_format: UploadFileFormat,
+    ) -> ParserResult:
         return parse_file(path, file_format)
 
     def version(self) -> str:

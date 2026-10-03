@@ -35,9 +35,7 @@ def get_next_revision_id() -> str:
 
     revision_numbers: list[int] = []
 
-    for migration_file in versions_dir.glob(
-        "[0-9][0-9][0-9][0-9]_*.py"
-    ):
+    for migration_file in versions_dir.glob("[0-9][0-9][0-9][0-9]_*.py"):
         revision_id = migration_file.name.split("_", 1)[0]
 
         if revision_id.isdigit():
