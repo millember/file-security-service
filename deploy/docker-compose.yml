@@ -1,0 +1,42 @@
+services:
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+
+    volumes:
+      - clamav-data:/var/lib/clamav
+
+    healthcheck:
+      test: [ "CMD", "clamdscan", "--ping", "1" ]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 120s
+
+    networks:
+      - file-security-backend
+
+  file-security:
+    image: ${FILE_SECURITY_IMAGE}
+    restart: unless-stopped
+
+    environment:
+      FILE_SECURITY_API_TOKEN: ${FILE_SECURITY_API_TOKEN}
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: "3310"
+
+    depends_on:
+      clamav:
+        condition: service_healthy
+
+    ports:
+      - "8001:8001"
+
+    networks:
+      - file-security-backend
+
+volumes:
+  clamav-data:
+
+networks:
+  file-security-backend:

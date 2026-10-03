@@ -4,11 +4,11 @@ from zipfile import BadZipfile, ZipFile
 from file_security.domain.enums import UploadFileFormat
 from file_security.domain.errors import FileStructureInvalidError
 
-
 PDF_MAGIC = b"%PDF-"
 JPEG_MAGIC = b"\xff\xd8\xff"
-PNG_MAGIC = b"x89PNG\r\n\x1a\n"
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 OLE_MAGIC = bytes.fromhex("D0CF11E0A1B11AE1")
+
 
 def detect_format(path: Path, filename: str) -> UploadFileFormat:
     with path.open("rb") as stream:
@@ -31,6 +31,7 @@ def detect_format(path: Path, filename: str) -> UploadFileFormat:
         if suffix == ".xls":
             return UploadFileFormat.XLS
     raise FileStructureInvalidError(reason="unknown signature/container")
+
 
 def _detect_ooxml(path: Path) -> UploadFileFormat:
     try:

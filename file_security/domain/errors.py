@@ -12,18 +12,22 @@ class FileNameInvalidError(FileSecurityError):
     code = "file_name_invalid"
     public_message = "Недопутимое имя файла."
 
+
 class FileEmptyError(FileSecurityError):
     code = "file_empty"
     public_message = "Файл пуст."
+
 
 class FileTooLargeError(FileSecurityError):
     code = "file_too_large"
     public_message = "Размер файла превышает допустимый лимит."
     status_code = 413
 
+
 class FileExtensionNotAllowedError(FileSecurityError):
     code = "file_extension_not_allowed"
     public_message = "Расширение файла не разрешено для этого профиля."
+
 
 class FileContentMismatchError(FileSecurityError):
     code = "file_content_mismatch"
@@ -33,3 +37,14 @@ class FileContentMismatchError(FileSecurityError):
 class FileStructureInvalidError(FileSecurityError):
     code = "file_structure_invalid"
     public_message = "Не удалось определить допустимый формат файла."
+
+
+class MalwareDetectedError(FileSecurityError):
+    code = "malware_detected"
+    public_message = "В файле обнаружено вредоносное содержимое."
+
+
+class InspectionUnavailableError(FileSecurityError):
+    code = "inspection_unavailable"
+    public_message = "Проверка файла врменно недоступна."
+    status_code = 503
