@@ -154,7 +154,37 @@ if [[ "${clamav_enabled,,}" =~ ^(1|true|yes|on)$ ]]; then
   docker compose "${compose_options[@]}" up -d clamav
 fi
 
-docker compose "${compose_options[@]}" up -d --remove-orphans traefik file-security
+docker compose "${compose_options[@]}" up -d --no-deps --force-recreate file-security
+docker compose "${compose_options[@]}" up -d --no-deps --force-recreate traefik
+
+file_security_container="$(
+  docker compose "${compose_options[@]}" ps -q file-security
+)"
+traefik_container="$(docker compose "${compose_options[@]}" ps -q traefik)"
+
+if [[ -z "${file_security_container}" || -z "${traefik_container}" ]]; then
+  echo "Deployment containers were not created" >&2
+  docker compose "${compose_options[@]}" ps --all >&2
+  exit 1
+fi
+
+expected_image_id="$(docker image inspect --format '{{.Id}}' "${image}")"
+running_image_id="$(
+  docker inspect --format '{{.Image}}' "${file_security_container}"
+)"
+
+if [[ "${running_image_id}" != "${expected_image_id}" ]]; then
+  echo "Running image does not match release image" >&2
+  echo "Expected: ${expected_image_id}" >&2
+  echo "Running:  ${running_image_id}" >&2
+  exit 1
+fi
+
+if [[ "$(docker inspect --format '{{.State.Running}}' "${traefik_container}")" != "true" ]]; then
+  echo "Traefik is not running" >&2
+  docker logs "${traefik_container}" >&2 || true
+  exit 1
+fi
 
 if [[ "${clamav_enabled,,}" =~ ^(0|false|no|off)$ ]]; then
   docker compose "${compose_options[@]}" stop clamav 2>/dev/null || true
