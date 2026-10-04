@@ -26,9 +26,27 @@ printf '%s\n' "${DEPLOY_SSH_KNOWN_HOSTS}" > "${HOME}/.ssh/known_hosts"
 chmod 600 "${HOME}/.ssh/id_ed25519" "${HOME}/.ssh/known_hosts"
 
 ssh_target="${DEPLOY_USER}@${DEPLOY_HOST}"
-ssh_options=(-p "${DEPLOY_PORT}")
+ssh_control_path="${HOME}/.ssh/file-security-deploy-%C"
+ssh_common_options=(
+  -o BatchMode=yes
+  -o IdentitiesOnly=yes
+  -o ControlMaster=auto
+  -o "ControlPath=${ssh_control_path}"
+  -o ControlPersist=60
+  -o ConnectTimeout=15
+  -o ServerAliveInterval=15
+  -o ServerAliveCountMax=4
+)
+ssh_options=(-p "${DEPLOY_PORT}" "${ssh_common_options[@]}")
+scp_options=(-P "${DEPLOY_PORT}" "${ssh_common_options[@]}")
 clamav_enabled="${FILE_SECURITY_CLAMAV_ENABLED:-true}"
 root_path="${FILE_SECURITY_ROOT_PATH:-/file-security}"
+
+close_ssh_connection() {
+  ssh "${ssh_options[@]}" -O exit "${ssh_target}" >/dev/null 2>&1 || true
+}
+
+trap close_ssh_connection EXIT
 
 case "${clamav_enabled,,}" in
   1|true|yes|on|0|false|no|off)
@@ -44,10 +62,22 @@ if [[ ! "${root_path}" =~ ^/[A-Za-z0-9._~/-]+$ || "${root_path}" == */ ]]; then
   exit 1
 fi
 
-ssh "${ssh_options[@]}" "${ssh_target}" "mkdir -p /opt/file-security/deploy"
-scp -P "${DEPLOY_PORT}" deploy/docker-compose.yml \
+for attempt in $(seq 1 6); do
+  if ssh "${ssh_options[@]}" "${ssh_target}" "mkdir -p /opt/file-security/deploy"; then
+    break
+  fi
+
+  if [[ "${attempt}" -eq 6 ]]; then
+    echo "Unable to establish SSH connection after ${attempt} attempts" >&2
+    exit 1
+  fi
+
+  sleep $((attempt * 2))
+done
+
+scp "${scp_options[@]}" deploy/docker-compose.yml \
   "${ssh_target}:/opt/file-security/deploy/docker-compose.yml"
-scp -P "${DEPLOY_PORT}" scripts/backup_db.sh \
+scp "${scp_options[@]}" scripts/backup_db.sh \
   "${ssh_target}:/opt/file-security/deploy/backup_db.sh"
 
 printf '%s' "${GHCR_DEPLOY_TOKEN}" | ssh "${ssh_options[@]}" "${ssh_target}" \
