@@ -106,6 +106,17 @@ fi
 chmod 600 .env
 chmod 700 backup_db.sh
 
+if [[ -f .release.env ]]; then
+  previous_image="$(
+    sed -n 's/^FILE_SECURITY_IMAGE=//p' .release.env |
+    tail -n 1
+  )"
+
+  if [[ -n "${previous_image}" && "${previous_image}" != "${image}" ]]; then
+    printf '%s\n' "${previous_image}" > .previous_image
+  fi
+fi
+
 printf 'FILE_SECURITY_IMAGE=%s\n' "${image}" > .release.env
 printf 'FILE_SECURITY_CLAMAV_ENABLED=%s\n' "${clamav_enabled}" >> .release.env
 printf 'FILE_SECURITY_ROOT_PATH=%s\n' "${root_path}" >> .release.env
