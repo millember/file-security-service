@@ -41,10 +41,9 @@ def inspect_file(
             raise FileContentMismatchError(
                 reason=f"expected={expected.value}, actual={actual.value}"
             )
-        parsed = parse_file(upload.path, actual)
-        scan = request.app.state.scanner.scan(parsed.path)
-        if not scan.clean:
-            raise MalwareDetectedError(reason=f"signature={scan.signature}")
+        with request.app.state.inspect_file_factory.create() as inspect_file:
+            inspection = inspect_file.execute(upload.path, actual, project)
+            parsed = inspection.parsed
         INSPECTIONS.labels(result="accepted", profile=profile.value).inc()
         return FileResponse(
             path=parsed.path,
@@ -84,6 +83,9 @@ def readiness(request: Request) -> dict[str, str]:
     scanner = getattr(request.app.state, "scanner", None)
     if scanner is None or not scanner.ping():
         raise HTTPException(status_code=503, detail="scanner unavailable")
+    database_is_ready = getattr(request.app.state, "database_is_ready", None)
+    if database_is_ready is None or not database_is_ready():
+        raise HTTPException(status_code=503, detail="database unavailable")
     return {"status": "ok"}
 
 

@@ -4,7 +4,9 @@ from pathlib import Path
 import clamd
 from fastapi import FastAPI
 
+from file_security.composition import InspectFileFactory
 from file_security.domain.errors import FileSecurityError
+from file_security.infrastructure.persistence.database import database_is_ready
 from file_security.infrastructure.clamav import ClamAVScanner, DisabledScanner
 from file_security.infrastructure.config import load_settings
 from file_security.infrastructure.files import LocalUploadStore
@@ -14,7 +16,7 @@ from file_security.presentation.routes import router
 settings = load_settings()
 app = FastAPI(
     title="File Security Service",
-    version="0.9.2",
+    version="1.0.0",
     root_path=settings.root_path,
 )
 app.state.api_token = settings.api_token
@@ -26,5 +28,10 @@ if settings.clamav_enabled:
     )
 else:
     app.state.scanner = DisabledScanner()
+app.state.inspect_file_factory = InspectFileFactory(
+    scanner=app.state.scanner,
+    policy_version=settings.policy_version,
+)
+app.state.database_is_ready = database_is_ready
 app.add_exception_handler(FileSecurityError, file_security_error_handler)
 app.include_router(router)
