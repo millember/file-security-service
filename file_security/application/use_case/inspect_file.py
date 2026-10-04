@@ -42,16 +42,12 @@ class InspectFileUseCase:
             and cached.parser_version == parser_version
             and cached.clamav_version == clamav_version
         ):
-            self._repository.save_audit(
-                AuditRecord(sha256, project, "clean", True)
-            )
+            self._repository.save_audit(AuditRecord(sha256, project, "clean", True))
             return InspectionResult(parsed.path, sha256, parsed, True)
 
         scan = self._scanner.scan(parsed.path)
         if not scan.clean:
-            self._repository.save_audit(
-                AuditRecord(sha256, project, "malware", False)
-            )
+            self._repository.save_audit(AuditRecord(sha256, project, "malware", False))
             raise MalwareDetectedError(reason=f"signature={scan.signature}")
 
         self._repository.save(
@@ -63,7 +59,5 @@ class InspectFileUseCase:
                 clamav_version=clamav_version,
             )
         )
-        self._repository.save_audit(
-            AuditRecord(sha256, project, "clean", False)
-        )
+        self._repository.save_audit(AuditRecord(sha256, project, "clean", False))
         return InspectionResult(parsed.path, sha256, parsed, False)

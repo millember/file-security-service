@@ -38,7 +38,7 @@ class SqlVerdictRepository:
                 sha256=record.sha256,
                 project=record.project,
                 result=record.result,
-                cache_hit=record.cache_hit
+                cache_hit=record.cache_hit,
             )
         )
         self._session.commit()

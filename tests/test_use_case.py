@@ -1,6 +1,5 @@
 from pathlib import Path
 
-from file_security.application.ports import CachedVerdict
 from file_security.application.use_case.inspect_file import InspectFileUseCase
 
 

@@ -8,11 +8,10 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from starlette.background import BackgroundTask
 
 from file_security.domain.enums import UploadProfile
-from file_security.domain.errors import FileContentMismatchError, MalwareDetectedError
+from file_security.domain.errors import FileContentMismatchError
 from file_security.domain.policies import PROFILE_MAX_SIZE, expected_format
 from file_security.infrastructure.detector import detect_format
 from file_security.infrastructure.files import LocalUploadStore
-from file_security.infrastructure.parser import parse_file
 from file_security.monitoring import INSPECTIONS, INSPECTIONS_SECONDS
 from file_security.presentation.dependencies import require_project
 
