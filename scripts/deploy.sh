@@ -146,16 +146,18 @@ case "${clamav_enabled,,}" in
 esac
 
 ./backup_db.sh "${deploy_directory}"
-docker compose "${compose_options[@]}" pull
-docker compose "${compose_options[@]}" up -d postgres
-docker compose "${compose_options[@]}" run --rm migrate
+docker compose "${compose_options[@]}" pull < /dev/null
+docker compose "${compose_options[@]}" up -d postgres < /dev/null
+docker compose "${compose_options[@]}" run --rm migrate < /dev/null
 
 if [[ "${clamav_enabled,,}" =~ ^(1|true|yes|on)$ ]]; then
-  docker compose "${compose_options[@]}" up -d clamav
+  docker compose "${compose_options[@]}" up -d clamav < /dev/null
 fi
 
-docker compose "${compose_options[@]}" up -d --no-deps --force-recreate file-security
-docker compose "${compose_options[@]}" up -d --no-deps --force-recreate traefik
+docker compose "${compose_options[@]}" up -d --no-deps --force-recreate file-security \
+  < /dev/null
+docker compose "${compose_options[@]}" up -d --no-deps --force-recreate traefik \
+  < /dev/null
 
 file_security_container="$(
   docker compose "${compose_options[@]}" ps -q file-security
@@ -187,7 +189,7 @@ if [[ "$(docker inspect --format '{{.State.Running}}' "${traefik_container}")" !
 fi
 
 if [[ "${clamav_enabled,,}" =~ ^(0|false|no|off)$ ]]; then
-  docker compose "${compose_options[@]}" stop clamav 2>/dev/null || true
+  docker compose "${compose_options[@]}" stop clamav < /dev/null 2>/dev/null || true
 fi
 
 for attempt in $(seq 1 60); do

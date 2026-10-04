@@ -28,6 +28,7 @@ backup_path="${backup_directory}/file-security-$(date -u +%Y%m%dT%H%M%SZ).sql.gz
 
 docker compose "${compose_options[@]}" exec -T postgres \
   sh -c 'pg_dump --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" --clean --if-exists --no-owner' \
+  < /dev/null \
   | gzip > "${backup_path}"
 
 find "${backup_directory}" -type f -name '*.sql.gz' -mtime +14 -delete

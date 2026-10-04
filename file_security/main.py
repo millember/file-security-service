@@ -16,7 +16,7 @@ from file_security.presentation.routes import router
 settings = load_settings()
 app = FastAPI(
     title="File Security Service",
-    version="1.2.3",
+    version="1.2.5",
     root_path=settings.root_path,
 )
 app.state.api_token = settings.api_token
