@@ -25,4 +25,4 @@ def test_xlsx_uses_canonical_mime() -> None:
 
 
 def test_app_reports_v110() -> None:
-    assert app.version == "1.1.0"
+    assert app.version == "1.2.0"

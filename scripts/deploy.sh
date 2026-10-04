@@ -63,7 +63,8 @@ if [[ ! "${root_path}" =~ ^/[A-Za-z0-9._~/-]+$ || "${root_path}" == */ ]]; then
 fi
 
 for attempt in $(seq 1 6); do
-  if ssh "${ssh_options[@]}" "${ssh_target}" "mkdir -p /opt/file-security/deploy"; then
+  if ssh "${ssh_options[@]}" "${ssh_target}" \
+    "mkdir -p /opt/file-security/deploy/traefik"; then
     break
   fi
 
@@ -77,8 +78,12 @@ done
 
 scp "${scp_options[@]}" deploy/docker-compose.yml \
   "${ssh_target}:/opt/file-security/deploy/docker-compose.yml"
+scp "${scp_options[@]}" deploy/traefik/traefik.yml \
+  "${ssh_target}:/opt/file-security/deploy/traefik/traefik.yml"
 scp "${scp_options[@]}" scripts/backup_db.sh \
   "${ssh_target}:/opt/file-security/deploy/backup_db.sh"
+scp "${scp_options[@]}" scripts/authenticated_smoke.sh \
+  "${ssh_target}:/opt/file-security/deploy/authenticated_smoke.sh"
 
 printf '%s' "${GHCR_DEPLOY_TOKEN}" | ssh "${ssh_options[@]}" "${ssh_target}" \
   "docker login ghcr.io --username '${GHCR_DEPLOY_USER}' --password-stdin"
@@ -104,7 +109,7 @@ if ! grep -q '^POSTGRES_PASSWORD=' .env; then
 fi
 
 chmod 600 .env
-chmod 700 backup_db.sh
+chmod 700 backup_db.sh authenticated_smoke.sh
 
 if [[ -f .release.env ]]; then
   previous_image="$(
@@ -149,7 +154,7 @@ if [[ "${clamav_enabled,,}" =~ ^(1|true|yes|on)$ ]]; then
   docker compose "${compose_options[@]}" up -d clamav
 fi
 
-docker compose "${compose_options[@]}" up -d --remove-orphans file-security
+docker compose "${compose_options[@]}" up -d --remove-orphans traefik file-security
 
 if [[ "${clamav_enabled,,}" =~ ^(0|false|no|off)$ ]]; then
   docker compose "${compose_options[@]}" stop clamav 2>/dev/null || true
@@ -157,6 +162,21 @@ fi
 
 for attempt in $(seq 1 60); do
   if curl --fail --silent http://127.0.0.1:8001/v1/health/ready >/dev/null; then
+    api_token="$(sed -n 's/^FILE_SECURITY_API_TOKEN=//p' .env | tail -n 1)"
+    if [[ -z "${api_token}" ]]; then
+      echo "FILE_SECURITY_API_TOKEN is empty in ${deploy_directory}/.env" >&2
+      exit 1
+    fi
+
+    smoke_file="$(mktemp --suffix=.pdf)"
+    trap 'rm -f "${smoke_file}"' EXIT
+    printf '%%PDF-1.7\nfile-security-deploy-smoke\n%%%%EOF\n' > "${smoke_file}"
+
+    FILE_SECURITY_BASE_URL="http://127.0.0.1:8001" \
+    FILE_SECURITY_API_KEY="${api_token}" \
+    FILE_SECURITY_SMOKE_FILE="${smoke_file}" \
+      ./authenticated_smoke.sh
+
     echo "Deployment is ready"
     exit 0
   fi

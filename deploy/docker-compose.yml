@@ -1,4 +1,25 @@
 services:
+  traefik:
+    image: traefik:v3
+    restart: unless-stopped
+
+    command:
+      - --configFile=/etc/traefik/traefik.yml
+
+    ports:
+      - "127.0.0.1:8001:80"
+
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+
+    depends_on:
+      file-security:
+        condition: service_started
+
+    networks:
+      - file-security-edge
+
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
@@ -73,10 +94,18 @@ services:
       postgres:
         condition: service_healthy
 
-    ports:
-      - "127.0.0.1:8001:8001"
+    expose:
+      - "8001"
+
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.file-security.rule=PathPrefix(`/`)
+      - traefik.http.routers.file-security.entrypoints=web
+      - traefik.http.services.file-security.loadbalancer.server.port=8001
+      - traefik.docker.network=file-security-edge
 
     networks:
+      - file-security-edge
       - file-security-backend
 
 volumes:
@@ -84,4 +113,7 @@ volumes:
   postgres-data:
 
 networks:
+  file-security-edge:
+    name: file-security-edge
   file-security-backend:
+    internal: true

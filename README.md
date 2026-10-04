@@ -75,6 +75,11 @@ GitHub Actions запускает Ruff, MyPy, Bandit, pip-audit, unit/integratio
 собирает образ, проверяет его Trivy и публикует в GHCR. Тег `v*` дополнительно
 запускает production-деплой с backup PostgreSQL и Alembic-миграциями.
 
+В production существующий Nginx принимает внешний HTTP-трафик и передаёт маршрут
+`/file-security` на Traefik по `127.0.0.1:8001`. Traefik обнаруживает контейнер
+приложения через Docker provider; порт приложения наружу не публикуется. После
+readiness deploy выполняет запрос с API-токеном и тестовым PDF.
+
 В `Settings → Secrets and variables → Actions` нужны repository secrets:
 
 - `DEPLOY_HOST`, `DEPLOY_PORT`, `DEPLOY_USER`;

@@ -40,12 +40,12 @@ set -euo pipefail
 readonly deploy_directory="/opt/file-security/deploy"
 cd "${deploy_directory}"
 
-if [[ ! -s .previous-image ]]; then
+if [[ ! -s .previous_image ]]; then
   echo "Previous image is unknown" >&2
   exit 1
 fi
 
-previous_image="$(cat .previous-image)"
+previous_image="$(cat .previous_image)"
 
 if [[ ! -f .env || ! -f .release.env ]]; then
   echo "Deployment environment is incomplete" >&2
