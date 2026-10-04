@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, DateTime, String, JSON, ForeignKey, UniqueConstraint, func
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from file_security.infrastructure.persistence.database import Base
@@ -48,9 +48,7 @@ class Project(Base):
         nullable=False,
     )
 
-    __table_args__ = (
-        UniqueConstraint("code", name="uq_project_code"),
-    )
+    __table_args__ = (UniqueConstraint("code", name="uq_project_code"),)
 
 
 class ApiKey(Base):
@@ -77,6 +75,4 @@ class ApiKey(Base):
         nullable=False,
     )
 
-    __table_args__ = (
-        UniqueConstraint("key_prefix", name="uq_api_key_key_prefix"),
-    )
+    __table_args__ = (UniqueConstraint("key_prefix", name="uq_api_key_key_prefix"),)
