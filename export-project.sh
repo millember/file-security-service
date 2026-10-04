@@ -1,57 +1,54 @@
 #!/usr/bin/env bash
 
-set -e
+set -euo pipefail
 
-OUTPUT="project-full.md"
+output="project-full.md"
+temporary_output="$(mktemp)"
 
-# Если файл уже существует — очищаем его.
-# Если не существует — создаём.
-: > "$OUTPUT"
+cleanup() {
+  rm -f "${temporary_output}"
+}
 
-echo "# Полный код проекта" >> "$OUTPUT"
-echo >> "$OUTPUT"
+trap cleanup EXIT
 
-find . -type f \
-  \( \
-    -name "*.py" \
-    -o -name "*.toml" \
-    -o -name "*.yml" \
-    -o -name "*.yaml" \
-    -o -name "Dockerfile" \
-  \) \
-  -not -path "./.venv/*" \
-  -not -path "./.git/*" \
-  -not -path "*/__pycache__/*" \
-  -not -path "./.pytest_cache/*" \
-  -not -path "./.ruff_cache/*" \
-  -print0 \
-| sort -z \
-| while IFS= read -r -d '' file; do
+cat > "${temporary_output}" <<'EOF'
+# Полный код проекта
 
-    printf '\n## %s\n\n' "$file" >> "$OUTPUT"
+В документ включены все файлы проекта, отслеживаемые Git. Содержимое бинарных
+файлов не вставляется, но они перечислены с размером и контрольной суммой.
+EOF
 
-    case "$file" in
-        *.py)
-            language="python"
-            ;;
-        *.toml)
-            language="toml"
-            ;;
-        *.yml|*.yaml)
-            language="yaml"
-            ;;
-        */Dockerfile|./Dockerfile)
-            language="dockerfile"
-            ;;
-        *)
-            language=""
-            ;;
-    esac
+while IFS= read -r -d '' file; do
+  printf '\n## `%s`\n\n' "${file}" >> "${temporary_output}"
 
-    printf '~~~%s\n' "$language" >> "$OUTPUT"
-    cat "$file" >> "$OUTPUT"
-    printf '\n~~~\n' >> "$OUTPUT"
+  if ! grep -Iq '' "${file}"; then
+    printf '_Бинарный файл: %s байт, SHA-256 `%s`._\n' \
+      "$(wc -c < "${file}")" \
+      "$(sha256sum "${file}" | cut -d ' ' -f 1)" \
+      >> "${temporary_output}"
+    continue
+  fi
 
-done
+  case "${file}" in
+    *.py) language="python" ;;
+    *.toml|poetry.lock) language="toml" ;;
+    *.yml|*.yaml) language="yaml" ;;
+    *.sh) language="bash" ;;
+    *.md|*/README|README) language="markdown" ;;
+    *.ini|*.cfg|*.conf) language="ini" ;;
+    *.json) language="json" ;;
+    Dockerfile|*/Dockerfile) language="dockerfile" ;;
+    .env.example|*/.env.example) language="dotenv" ;;
+    .gitignore|*.gitignore) language="gitignore" ;;
+    *) language="text" ;;
+  esac
 
-echo "Готово: $OUTPUT"
+  printf '~~~%s\n' "${language}" >> "${temporary_output}"
+  cat "${file}" >> "${temporary_output}"
+  printf '\n~~~\n' >> "${temporary_output}"
+done < <(git ls-files -z | sort -z)
+
+mv "${temporary_output}" "${output}"
+trap - EXIT
+
+echo "Готово: ${output}"
