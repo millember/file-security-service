@@ -103,7 +103,8 @@ if ! grep -q '^POSTGRES_PASSWORD=' .env; then
   printf '\nPOSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)" >> .env
 fi
 
-chmod 600 .env backup_db.sh
+chmod 600 .env
+chmod 700 backup_db.sh
 
 printf 'FILE_SECURITY_IMAGE=%s\n' "${image}" > .release.env
 printf 'FILE_SECURITY_CLAMAV_ENABLED=%s\n' "${clamav_enabled}" >> .release.env
