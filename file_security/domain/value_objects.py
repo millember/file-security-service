@@ -1,3 +1,5 @@
+from datetime import datetime
+from uuid import UUID
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,3 +13,22 @@ class ParserResult:
     mime: str
     transformed: bool
     parser_version: str
+
+
+@dataclass(frozen=True, slots=True)
+class AuthenticatedProject:
+    project_id: UUID
+    project_code: str
+    api_key_id: UUID
+    scopes: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
+class CreatedApiKey:
+    id: UUID
+    project_code: str
+    name: str
+    secret: str
+    key_prefix: str
+    scopes: frozenset[str]
+    expires_at: datetime | None
