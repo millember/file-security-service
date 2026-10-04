@@ -37,7 +37,7 @@ poetry lock
 poetry install
 poetry run pytest
 
-poetry run uvicorn file_security.main:app --host 0.0.0.0 --port 8000
+poetry run uvicorn file_security.main:app --host 0.0.0.0 --port 8001
 ```
 
 ## Проверка через curl
@@ -46,6 +46,7 @@ poetry run uvicorn file_security.main:app --host 0.0.0.0 --port 8000
 
 ```bash
 curl -X POST http://127.0.0.1:8001/v1/files/inspect \
+  -H "Authorization: Bearer dev-project-token" \
   -F "profile=photo" \
   -F "file=@./file/photo.jpg" \
   --output checked.jpg
@@ -55,6 +56,7 @@ curl -X POST http://127.0.0.1:8001/v1/files/inspect \
 
 ```bash
 curl -X POST http://127.0.0.1:8001/v1/files/inspect \
+  -H "Authorization: Bearer dev-project-token" \
   -F "profile=photo" \
   -F "file=@./photo.jpg" \
   --output checked.jpg
@@ -65,4 +67,29 @@ curl -X POST http://127.0.0.1:8001/v1/files/inspect \
 ```bash
 ls -la checked.jpg
 cat checked.jpg
+```
+
+## CI/CD и релиз
+
+GitHub Actions запускает Ruff, MyPy, Bandit, pip-audit, unit/integration-тесты,
+собирает образ, проверяет его Trivy и публикует в GHCR. Тег `v*` дополнительно
+запускает production-деплой с backup PostgreSQL и Alembic-миграциями.
+
+В `Settings → Secrets and variables → Actions` нужны repository secrets:
+
+- `DEPLOY_HOST`, `DEPLOY_PORT`, `DEPLOY_USER`;
+- `DEPLOY_SSH_PRIVATE_KEY`, `DEPLOY_SSH_KNOWN_HOSTS`;
+- `GHCR_DEPLOY_USER`, `GHCR_DEPLOY_TOKEN` с правом `read:packages`;
+- `FILE_SECURITY_CLAMAV_ENABLED`, `FILE_SECURITY_ROOT_PATH`.
+
+`GITHUB_TOKEN` создаётся GitHub автоматически. Отдельный secret PostgreSQL не
+нужен: при первом деплое пароль генерируется на сервере и сохраняется только в
+`/opt/file-security/deploy/.env`. В этом файле заранее должен быть задан
+`FILE_SECURITY_API_TOKEN`.
+
+Релиз `v1.0.0` создаётся только после зелёного workflow:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
 ```

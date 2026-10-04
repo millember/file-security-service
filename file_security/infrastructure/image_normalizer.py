@@ -11,8 +11,8 @@ PIL_FORMAT = {
 
 def normalize_image(source: Path, target: Path, format_name: str) -> None:
     with Image.open(source) as image:
-        image = ImageOps.exif_transpose(image)
-        image.load()
+        normalized = ImageOps.exif_transpose(image)
+        normalized.load()
         if format_name == "jpeg":
-            image = image.convert("RGB")
-        image.save(target, format=PIL_FORMAT[format_name])
+            normalized = normalized.convert("RGB")
+        normalized.save(target, format=PIL_FORMAT[format_name])

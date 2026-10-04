@@ -44,6 +44,15 @@ jobs:
           poetry run ruff check .
           poetry run ruff format --check .
 
+      - name: Run MyPy
+        run: poetry run mypy
+
+      - name: Run Bandit
+        run: poetry run bandit -q -r file_security -ll -s B104
+
+      - name: Audit Python dependencies
+        run: poetry run pip-audit
+
       - name: Run unit tests with coverage
         run: |
           poetry run pytest \
@@ -64,11 +73,25 @@ jobs:
 
   integration:
     name: Integration tests
+    needs: quality
     runs-on: ubuntu-latest
     permissions:
       contents: read
 
     services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: file_security
+          POSTGRES_USER: file_security
+          POSTGRES_PASSWORD: file_security
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U file_security -d file_security"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
       clamav:
         image: clamav/clamav:stable
         ports:
@@ -82,6 +105,9 @@ jobs:
     env:
       CLAMAV_HOST: 127.0.0.1
       CLAMAV_PORT: "3310"
+      DATABASE_URL: postgresql+psycopg://file_security:file_security@127.0.0.1:5432/file_security
+      FILE_SECURITY_API_TOKEN: dev-project-token
+      POLICY_VERSION: "1.0.0"
 
     steps:
       - name: Check out repository
@@ -99,7 +125,9 @@ jobs:
           poetry install --no-ansi
 
       - name: Run integration tests
-        run: poetry run pytest --in
+        run: |
+          poetry run alembic upgrade head
+          poetry run pytest --in
 
   build:
     name: Build and publish image
@@ -150,6 +178,15 @@ jobs:
           labels: ${{ steps.metadata.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Scan image for vulnerabilities
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
+          format: table
+          exit-code: "1"
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
 
       - name: Export deploy image name
         id: image

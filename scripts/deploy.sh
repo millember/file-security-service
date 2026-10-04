@@ -47,6 +47,8 @@ fi
 ssh "${ssh_options[@]}" "${ssh_target}" "mkdir -p /opt/file-security/deploy"
 scp -P "${DEPLOY_PORT}" deploy/docker-compose.yml \
   "${ssh_target}:/opt/file-security/deploy/docker-compose.yml"
+scp -P "${DEPLOY_PORT}" scripts/backup_db.sh \
+  "${ssh_target}:/opt/file-security/deploy/backup_db.sh"
 
 printf '%s' "${GHCR_DEPLOY_TOKEN}" | ssh "${ssh_options[@]}" "${ssh_target}" \
   "docker login ghcr.io --username '${GHCR_DEPLOY_USER}' --password-stdin"
@@ -66,6 +68,12 @@ if [[ ! -f .env ]]; then
   echo "Missing ${deploy_directory}/.env with FILE_SECURITY_API_TOKEN" >&2
   exit 1
 fi
+
+if ! grep -q '^POSTGRES_PASSWORD=' .env; then
+  printf '\nPOSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)" >> .env
+fi
+
+chmod 600 .env backup_db.sh
 
 printf 'FILE_SECURITY_IMAGE=%s\n' "${image}" > .release.env
 printf 'FILE_SECURITY_CLAMAV_ENABLED=%s\n' "${clamav_enabled}" >> .release.env
@@ -90,8 +98,20 @@ case "${clamav_enabled,,}" in
     ;;
 esac
 
+./backup_db.sh "${deploy_directory}"
 docker compose "${compose_options[@]}" pull
-docker compose "${compose_options[@]}" up -d --remove-orphans
+docker compose "${compose_options[@]}" up -d postgres
+docker compose "${compose_options[@]}" run --rm migrate
+
+if [[ "${clamav_enabled,,}" =~ ^(1|true|yes|on)$ ]]; then
+  docker compose "${compose_options[@]}" up -d clamav
+fi
+
+docker compose "${compose_options[@]}" up -d --remove-orphans file-security
+
+if [[ "${clamav_enabled,,}" =~ ^(0|false|no|off)$ ]]; then
+  docker compose "${compose_options[@]}" stop clamav 2>/dev/null || true
+fi
 
 for attempt in $(seq 1 60); do
   if curl --fail --silent http://127.0.0.1:8001/v1/health/ready >/dev/null; then

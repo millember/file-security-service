@@ -14,6 +14,7 @@ class ReadyScanner:
 @pytest.fixture(autouse=True)
 def use_ready_scanner(monkeypatch) -> None:
     monkeypatch.setattr(app.state, "scanner", ReadyScanner())
+    monkeypatch.setattr(app.state, "database_is_ready", lambda: True)
 
 
 def test_liveness() -> None:

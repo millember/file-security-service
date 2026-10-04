@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from io import BytesIO
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -5,7 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from file_security.application.use_case.inspect_file import InspectFileUseCase
 from file_security.infrastructure.clamav import ScanResult
+from file_security.infrastructure.parser_adapter import LocalParser
 from file_security.main import app
 
 
@@ -13,10 +16,42 @@ class CleanScanner:
     def scan(self, path) -> ScanResult:
         return ScanResult(clean=True)
 
+    def version(self) -> str:
+        return "clamav-test"
+
+
+class MemoryRepository:
+    def __init__(self) -> None:
+        self.verdicts = {}
+
+    def get(self, sha256, policy_version):
+        return self.verdicts.get((sha256, policy_version))
+
+    def save(self, verdict) -> None:
+        self.verdicts[(verdict.sha256, verdict.policy_version)] = verdict
+
+    def save_audit(self, record) -> None:
+        pass
+
+
+class FakeInspectFileFactory:
+    def __init__(self) -> None:
+        self.scanner = CleanScanner()
+        self.repository = MemoryRepository()
+
+    @contextmanager
+    def create(self):
+        yield InspectFileUseCase(
+            parser=LocalParser(),
+            scanner=self.scanner,
+            repository=self.repository,
+            policy_version="1.0.0-test",
+        )
+
 
 @pytest.fixture(autouse=True)
-def use_clean_scanner(monkeypatch) -> None:
-    monkeypatch.setattr(app.state, "scanner", CleanScanner())
+def use_test_inspection_factory(monkeypatch) -> None:
+    monkeypatch.setattr(app.state, "inspect_file_factory", FakeInspectFileFactory())
 
 
 client = TestClient(app, headers={"Authorization": "Bearer dev-project-token"})
