@@ -1,3 +1,4 @@
+import math
 import os
 from dataclasses import dataclass
 
@@ -9,6 +10,8 @@ class Settings:
     clamav_host: str
     clamav_port: int
     policy_version: str
+    parser_timeout_seconds: float
+    parser_max_processes: int
 
 
 def _read_bool(name: str, default: bool) -> bool:
@@ -34,8 +37,22 @@ def _read_root_path() -> str:
 
 
 def load_settings() -> Settings:
+    try:
+        timeout = float(os.environ.get("PARSER_TIMEOUT_SECONDS", "10"))
+    except ValueError as exc:
+        raise ValueError("PARSER_TIMEOUT_SECONDS must be a number") from exc
+    try:
+        max_processes = int(os.environ.get("PARSER_MAX_PROCESSES", "4"))
+    except ValueError as exc:
+        raise ValueError("PARSER_MAX_PROCESSES must be an integer") from exc
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("PARSER_TIMEOUT_SECONDS must be finite and > 0")
+    if max_processes < 1:
+        raise ValueError("PARSER_MAX_PROCESSES must be >= 1")
     return Settings(
         root_path=_read_root_path(),
+        parser_timeout_seconds=timeout,
+        parser_max_processes=max_processes,
         clamav_enabled=_read_bool("FILE_SECURITY_CLAMAV_ENABLED", True),
         clamav_host=os.environ.get("CLAMAV_HOST", "127.0.0.1"),
         clamav_port=int(os.environ.get("CLAMAV_PORT", "3310")),

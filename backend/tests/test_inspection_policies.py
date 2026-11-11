@@ -378,14 +378,15 @@ def test_unknown_diagnostic_format_cleans_upload(diagnostics_app):
 
 def test_structure_diagnostic_use_case_does_not_normalize(tmp_path):
     from file_security.application.use_cases.inspect_structure import InspectStructureUseCase
-    from file_security.infrastructure.parser_adapter import LocalParser
+    from file_security.infrastructure.parser.capacity import ParserCapacity
+    from file_security.infrastructure.parser.runtime import ProcessParserRuntime
 
     path = tmp_path / "photo.png"
     Image.new("RGB", (8, 8)).save(path)
     original = path.read_bytes()
-    result = InspectStructureUseCase(StructureInspectionService(LocalParser())).execute(
-        path=path, file_format=Format.PNG
-    )
+    result = InspectStructureUseCase(
+        StructureInspectionService(ProcessParserRuntime(capacity=ParserCapacity(1)))
+    ).execute(path=path, file_format=Format.PNG)
     assert result.transformed is False and path.read_bytes() == original
     assert list(tmp_path.iterdir()) == [path]
 
@@ -443,3 +444,35 @@ def test_transaction_failure_cleans_files_before_response(diagnostics_app, monke
     )
     assert response.status_code == 500
     assert list(container.upload_store._work_dir.iterdir()) == []
+
+
+def test_parser_timeout_cleans_upload_and_parent_stays_available(diagnostics_app, monkeypatch):
+    app, _, _ = diagnostics_app
+    monkeypatch.setattr(app.state.container.parser, "_timeout_seconds", 0.0001)
+    key = create_key(app)
+    client = TestClient(app)
+    failed = post(client, "inspect", key.secret, profile="document")
+    assert failed.status_code == 400 and failed.json()["code"] == "file_structure_invalid"
+    assert list(app.state.container.upload_store._work_dir.iterdir()) == []
+    assert post(client, "inspect", key.secret, profile="document", mode="format").status_code == 200
+
+
+def test_parser_capacity_exhaustion_returns_503_and_recovers(diagnostics_app):
+    app, _, _ = diagnostics_app
+    container = app.state.container
+    key = create_key(app)
+    client = TestClient(app)
+    for _ in range(container.settings.parser_max_processes):
+        container.parser_capacity.acquire(timeout=0)
+    try:
+        failed = post(client, "inspect", key.secret, profile="document")
+        assert failed.status_code == 503 and failed.json()["code"] == "inspection_unavailable"
+        assert list(container.upload_store._work_dir.iterdir()) == []
+        assert (
+            post(client, "inspect", key.secret, profile="document", mode="format").status_code
+            == 200
+        )
+    finally:
+        for _ in range(container.settings.parser_max_processes):
+            container.parser_capacity.release()
+    assert post(client, "inspect", key.secret, profile="document").status_code == 200

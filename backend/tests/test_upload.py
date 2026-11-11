@@ -17,7 +17,8 @@ from file_security.application.services.structure_inspection_service import (
 )
 from file_security.application.use_cases.inspect_file import InspectFileUseCase
 from file_security.infrastructure.clamav import ScanResult
-from file_security.infrastructure.parser_adapter import LocalParser
+from file_security.infrastructure.parser.capacity import ParserCapacity
+from file_security.infrastructure.parser.runtime import ProcessParserRuntime
 from file_security.main import app
 from file_security.presentation.dependencies import require_project
 
@@ -52,7 +53,9 @@ class FakeInspectFileFactory:
     @contextmanager
     def create(self):
         yield CachedInspectionService(
-            structure_service=StructureInspectionService(LocalParser()),
+            structure_service=StructureInspectionService(
+                ProcessParserRuntime(capacity=ParserCapacity(1))
+            ),
             malware_service=MalwareScanService(self.scanner),
             repository=self.repository,
             audit=type(

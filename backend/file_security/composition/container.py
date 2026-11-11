@@ -32,7 +32,8 @@ from file_security.infrastructure.config import Settings
 from file_security.infrastructure.detector_adapter import LocalFormatDetector
 from file_security.infrastructure.files import LocalUploadStore
 from file_security.infrastructure.inspection_metrics import MeasuredInspection
-from file_security.infrastructure.parser_adapter import LocalParser
+from file_security.infrastructure.parser.capacity import ParserCapacity
+from file_security.infrastructure.parser.runtime import ProcessParserRuntime
 from file_security.infrastructure.persistence.database import SessionLocal
 from file_security.infrastructure.persistence.repositories.audit import SqlAuditRepository
 from file_security.infrastructure.persistence.repositories.verdicts import SqlVerdictRepository
@@ -46,7 +47,10 @@ class ApplicationContainer:
         self.settings = settings
         self.clock = SystemClock()
         self.detector = LocalFormatDetector()
-        self.parser = LocalParser()
+        self.parser_capacity = ParserCapacity(settings.parser_max_processes)
+        self.parser = ProcessParserRuntime(
+            capacity=self.parser_capacity, timeout_seconds=settings.parser_timeout_seconds
+        )
         self.hasher = ApiKeyHasher()
         self.secret_generator = TokenUrlSafeSecretGenerator()
         self.upload_store = LocalUploadStore(Path(tempfile.gettempdir()) / "file-security-v13")

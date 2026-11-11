@@ -1,6 +1,4 @@
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FutureTimeout
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
@@ -12,25 +10,16 @@ from file_security.domain.policies import FORMAT_MIME
 from file_security.domain.value_objects import ParserResult
 from file_security.infrastructure.image_normalizer import normalize_image
 
-PARSER_VERSION = "0.7.0"
-PARSER_TIMEOUT_SECONDS = 5.0
+PARSER_VERSION = "1.5.0"
 MAX_UNPACKED_SIZE = 50 * 1024 * 1024
 
 
-def parse_file(
-    path: Path, file_format: UploadFileFormat, *, normalize_images: bool = True
-) -> ParserResult:
-    with ThreadPoolExecutor(max_workers=1) as executor:
-        future = executor.submit(_parse_file, path, file_format, normalize_images=normalize_images)
-        try:
-            return future.result(timeout=PARSER_TIMEOUT_SECONDS)
-        except FutureTimeout as exc:
-            future.cancel()
-            raise FileStructureInvalidError(reason="parser timeout") from exc
-
-
-def _parse_file(
-    path: Path, file_format: UploadFileFormat, *, normalize_images: bool = True
+def inspect_file(
+    path: Path,
+    file_format: UploadFileFormat,
+    *,
+    normalize_images: bool = True,
+    output_dir: Path | None = None,
 ) -> ParserResult:
     if not path.is_file():
         raise FileStructureInvalidError(reason="temporary file does not exist")
@@ -59,7 +48,7 @@ def _parse_file(
         with tempfile.NamedTemporaryFile(
             prefix="normalized-",
             suffix=suffix,
-            dir=path.parent,
+            dir=output_dir if output_dir is not None else path.parent,
             delete=False,
         ) as output:
             output_path = Path(output.name)
@@ -81,9 +70,11 @@ def _parse_file(
 
 
 def _validate_pdf(path: Path) -> None:
-    data = path.read_bytes()
-    if not data.startswith(b"%PDF-") or b"%%EOF" not in data[-1024:]:
-        raise FileStructureInvalidError(reason="invalid PDF structure")
+    with path.open("rb") as stream:
+        head = stream.read(8)
+        stream.seek(max(0, path.stat().st_size - 1024))
+        if not head.startswith(b"%PDF-") or b"%%EOF" not in stream.read():
+            raise FileStructureInvalidError(reason="invalid PDF structure")
 
 
 def _validate_ooxml(path: Path, file_format: UploadFileFormat) -> None:

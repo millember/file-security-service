@@ -80,6 +80,14 @@ services:
   file-security:
     image: ${FILE_SECURITY_IMAGE}
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
 
     environment:
       FILE_SECURITY_ROOT_PATH: ${FILE_SECURITY_ROOT_PATH:-/file-security}
@@ -88,6 +96,8 @@ services:
       CLAMAV_PORT: "3310"
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-file_security}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-file_security}
       POLICY_VERSION: ${POLICY_VERSION:-1.4.0}
+      PARSER_TIMEOUT_SECONDS: ${PARSER_TIMEOUT_SECONDS:-10}
+      PARSER_MAX_PROCESSES: ${PARSER_MAX_PROCESSES:-4}
 
     depends_on:
       postgres:
