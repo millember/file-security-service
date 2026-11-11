@@ -1,100 +1,61 @@
-# file-security-service
-Сервис безопасной проверки загружаемых файлов: определение реального формата, проверка структуры, ClamAV-сканирование и нормализация изображений.
+# File Security
 
+Один Git-репозиторий для сервиса и интерфейса:
 
-## Poetry
+- `backend/` — существующий FastAPI, Poetry, миграции и тесты.
+- `frontend/` — самостоятельный React/TypeScript/Vite, npm lockfile и тесты.
+- `.git/` в корне сохраняет историю, ветки, remotes и исходный индекс. Старые пути в истории доступны через `git log --follow` после фиксации переноса.
 
-Во всех версиях зависимости управляются через Poetry:
+## Запуск
 
-```bash
-poetry lock
-poetry install
-poetry run pytest
-poetry run uvicorn ...
-```
+С ClamAV: `docker compose up -d --build`. Фронтенд: http://127.0.0.1:8089/file-security/ .
+Без антивируса: `docker compose -f docker-compose.yml -f compose.no-antivirus.yaml up -d --build`.
+В облегчённом режиме контейнер ClamAV не запускается; форма показывает, что антивирусная проверка не выполнялась.
 
-`poetry.lock` намеренно не печатается в учебнике: его генерирует Poetry. После изменения `pyproject.toml` выполняй:
+Без Docker: из `backend/` выполнить `poetry install`, настроить `DATABASE_URL`, выполнить
+`poetry run alembic upgrade head`, затем `FILE_SECURITY_CLAMAV_ENABLED=false poetry run uvicorn file_security.main:app --host 127.0.0.1 --port 8001`.
+Из `frontend/`: `npm ci`, `npm run dev`. Dev-прокси читает управляемый `FILE_SECURITY_API_KEY` из окружения процесса Vite; ключ не включается в браузерную сборку.
 
-```bash
-poetry lock
-poetry install
-```
+## Ключи доступа v1.3
 
-и коммить `poetry.lock` вместе с `pyproject.toml`.
-
-## Правило перехода к следующей версии
-
-Не переходи дальше, пока тесты текущей версии не зелёные.
-
-```text
-код → тесты → ручная проверка → commit → tag → следующий шаг
-```
-
-## Установить/обновить зависимости и запустить тесты
+После запуска PostgreSQL, миграций и приложения создайте первый admin key:
 
 ```bash
-poetry lock
-poetry install
-poetry run pytest
-
-poetry run uvicorn file_security.main:app --host 0.0.0.0 --port 8001
+docker compose exec app bootstrap-admin
+# Без Docker: из backend/ — poetry run bootstrap-admin
 ```
 
-## Проверка через curl
+Команда выводит секрет один раз. Сохраните его в хранилище секретов.
+Через `POST /v1/admin/api-keys` с admin key создайте отдельный ключ для интерфейса:
 
-Файл `photo.jpg` лежит в папке `file/`. Запускать из корня проекта:
-
-```bash
-curl -X POST http://127.0.0.1:8001/v1/files/inspect \
-  -H "Authorization: Bearer dev-project-token" \
-  -F "profile=photo" \
-  -F "file=@./file/photo.jpg" \
-  --output checked.jpg
+```json
+{"project_code":"file-security-demo","project_name":"File Security Demo","name":"frontend","environment":"dev","scopes":["files.inspect"]}
 ```
 
-Если запускать из папки `file/`, где лежит сам файл:
+Передайте полученный `api_key` в окружение `FILE_SECURITY_API_KEY`, затем выполните
+`docker compose up -d frontend`. Для Vite задайте эту переменную до `npm run dev`.
+В Docker ключ подставляется только в конфигурацию Nginx; admin key интерфейсу не передаётся.
+Admin API также предоставляет GET списка, POST `/{key_id}/rotate` и POST `/{key_id}/revoke`.
+После отзыва ключ получает 401; без требуемого scope — 403. Даты `expires_at` должны содержать часовой пояс.
+`FILE_SECURITY_API_TOKEN` больше не является серверной настройкой авторизации.
+В старом deploy-скрипте это имя используется только для smoke-запроса: его значение
+нужно заменить управляемым ключом со scope `files.inspect` до релиза v1.3.
 
-```bash
-curl -X POST http://127.0.0.1:8001/v1/files/inspect \
-  -H "Authorization: Bearer dev-project-token" \
-  -F "profile=photo" \
-  -F "file=@./photo.jpg" \
-  --output checked.jpg
-```
+## Проверки
 
-Проверить результат:
+Из `backend/`: `poetry run pytest`, `poetry check --lock`, `poetry run ruff check .`,
+`poetry run ruff format --check .`, `poetry run mypy`.
+`poetry run pytest --all` дополнительно требует отдельную тестовую PostgreSQL (`DATABASE_URL`)
+с применёнными миграциями и ClamAV (`CLAMAV_HOST`, `CLAMAV_PORT`); рабочую БД использовать нельзя.
+Из `frontend/`: `npm test -- --maxWorkers=4`, `npm run lint`, `npm run build`.
 
-```bash
-ls -la checked.jpg
-cat checked.jpg
-```
+## Пет-проект
 
-## CI/CD и релиз
+Репозиторий находится в `home-server/services/pet/file-security/` и ведётся отдельно от инфраструктурного Git.
+На сервере страница `/file-security/` обслуживается pet-web; POST `/file-api/inspect` проксируется во внутренний API.
+API и PostgreSQL не публикуют порты хоста. Для новой версии gateway должен передавать управляемый ключ только со scope `files.inspect`.
+Общий `dev-project-token` больше не принимается. Перед обновлением сервера нужно заменить ключ в конфигурации gateway. Nginx ограничивает размер, частоту и параллелизм запросов.
+На сервере ClamAV отключён, контейнер антивируса отсутствует. Исходный production-деплой сохранён в `backend/deploy/`.
 
-GitHub Actions запускает Ruff, MyPy, Bandit, pip-audit, unit/integration-тесты,
-собирает образ, проверяет его Trivy и публикует в GHCR. Тег `v*` дополнительно
-запускает production-деплой с backup PostgreSQL и Alembic-миграциями.
-
-В production существующий Nginx принимает внешний HTTP-трафик и передаёт маршрут
-`/file-security` на Traefik по `127.0.0.1:8001`. Traefik обнаруживает контейнер
-приложения через Docker provider; порт приложения наружу не публикуется. После
-readiness deploy выполняет запрос с API-токеном и тестовым PDF.
-
-В `Settings → Secrets and variables → Actions` нужны repository secrets:
-
-- `DEPLOY_HOST`, `DEPLOY_PORT`, `DEPLOY_USER`;
-- `DEPLOY_SSH_PRIVATE_KEY`, `DEPLOY_SSH_KNOWN_HOSTS`;
-- `GHCR_DEPLOY_USER`, `GHCR_DEPLOY_TOKEN` с правом `read:packages`;
-- `FILE_SECURITY_CLAMAV_ENABLED`, `FILE_SECURITY_ROOT_PATH`.
-
-`GITHUB_TOKEN` создаётся GitHub автоматически. Отдельный secret PostgreSQL не
-нужен: при первом деплое пароль генерируется на сервере и сохраняется только в
-`/opt/file-security/deploy/.env`. В этом файле заранее должен быть задан
-`FILE_SECURITY_API_TOKEN`.
-
-Релиз `v1.0.0` создаётся только после зелёного workflow:
-
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
+Определение формата и структурная проверка не гарантируют безопасность содержимого. DOC/XLS проверяются только по сигнатуре.
+После ответа временный файл удаляется; журнал хранит хеш и результат проверки. Отдельные production-сборки выполняются существующим `make pet-package` из home-server.

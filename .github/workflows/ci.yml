@@ -17,6 +17,10 @@ env:
   POETRY_NO_INTERACTION: "1"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
+defaults:
+  run:
+    working-directory: backend
+
 jobs:
   quality:
     name: Lint and unit tests
@@ -67,7 +71,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: coverage-report
-          path: coverage.xml
+          path: backend/coverage.xml
           if-no-files-found: ignore
           retention-days: 7
 
@@ -172,7 +176,7 @@ jobs:
       - name: Build and push image
         uses: docker/build-push-action@v6
         with:
-          context: .
+          context: ./backend
           push: true
           tags: ${{ steps.metadata.outputs.tags }}
           labels: ${{ steps.metadata.outputs.labels }}

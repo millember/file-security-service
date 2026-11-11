@@ -1,0 +1,9 @@
+# Local lightweight mode; no clamd process is started.
+services:
+  app:
+    environment:
+      FILE_SECURITY_CLAMAV_ENABLED: "false"
+    depends_on:
+      clamav: !reset null
+  clamav:
+    profiles: [antivirus]

@@ -1,18 +1,27 @@
 services:
   app:
-    build: .
+    build: ./backend
     environment:
-      FILE_SECURITY_API_TOKEN: dev-project-token
       CLAMAV_HOST: clamav
       CLAMAV_PORT: "3310"
       DATABASE_URL: postgresql+psycopg://file_security:file_security@postgres:5432/file_security
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     depends_on:
       clamav:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+
+  frontend:
+    build: ./frontend
+    environment:
+      # Managed files.inspect key; injected only into the reverse proxy.
+      FILE_SECURITY_API_KEY: ${FILE_SECURITY_API_KEY:-}
+    ports:
+      - "127.0.0.1:8089:80"
+    depends_on:
+      - app
 
   postgres:
     image: postgres:17-alpine
@@ -31,8 +40,8 @@ services:
       retries: 10
 
   migrate:
-    build: .
-    command: ["poetry", "run", "alembic", "upgrade", "head"]
+    build: ./backend
+    command: ["alembic", "upgrade", "head"]
     environment:
       DATABASE_URL: postgresql+psycopg://file_security:file_security@postgres:5432/file_security
     depends_on:
