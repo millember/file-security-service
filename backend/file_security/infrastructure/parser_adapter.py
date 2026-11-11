@@ -10,8 +10,10 @@ class LocalParser:
         self,
         path: Path,
         file_format: UploadFileFormat,
+        *,
+        normalize_images: bool = True,
     ) -> ParserResult:
-        return parse_file(path, file_format)
+        return parse_file(path, file_format, normalize_images=normalize_images)
 
     def version(self) -> str:
         return PARSER_VERSION

@@ -39,5 +39,6 @@ def load_settings() -> Settings:
         clamav_enabled=_read_bool("FILE_SECURITY_CLAMAV_ENABLED", True),
         clamav_host=os.environ.get("CLAMAV_HOST", "127.0.0.1"),
         clamav_port=int(os.environ.get("CLAMAV_PORT", "3310")),
-        policy_version=os.environ.get("POLICY_VERSION", "1.0.0"),
+        # Security semantics version; independent of application patch releases.
+        policy_version=os.environ.get("POLICY_VERSION", "1.4.0"),
     )

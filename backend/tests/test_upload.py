@@ -9,6 +9,12 @@ from PIL import Image
 
 from file_security.application.dto.auth import AuthenticatedProject
 from file_security.application.services.cached_inspection_service import CachedInspectionService
+from file_security.application.services.format_detection_service import FormatDetectionService
+from file_security.application.services.inspection_policy_service import InspectionPolicyService
+from file_security.application.services.malware_scan_service import MalwareScanService
+from file_security.application.services.structure_inspection_service import (
+    StructureInspectionService,
+)
 from file_security.application.use_cases.inspect_file import InspectFileUseCase
 from file_security.infrastructure.clamav import ScanResult
 from file_security.infrastructure.parser_adapter import LocalParser
@@ -46,8 +52,8 @@ class FakeInspectFileFactory:
     @contextmanager
     def create(self):
         yield CachedInspectionService(
-            parser=LocalParser(),
-            scanner=self.scanner,
+            structure_service=StructureInspectionService(LocalParser()),
+            malware_service=MalwareScanService(self.scanner),
             repository=self.repository,
             audit=type(
                 "Audit", (), {"save": lambda _, record: self.repository.save_audit(record)}
@@ -65,7 +71,8 @@ def use_test_inspection_factory(monkeypatch) -> None:
         with factory.create() as service:
             yield InspectFileUseCase(
                 upload_store=app.state.container.upload_store,
-                detector=app.state.container.detector,
+                policy_service=InspectionPolicyService(),
+                format_service=FormatDetectionService(app.state.container.detector),
                 inspection_service=service,
             )
 

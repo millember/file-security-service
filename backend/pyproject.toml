@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "file-security-service"
-version = "1.3.0"
+version = "1.4.0"
 description = "Сервис проверки загружаемых файлов"
 authors = []
 packages = [{ include = "file_security" }]

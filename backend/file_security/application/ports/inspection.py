@@ -10,6 +10,8 @@ class ParserPort(Protocol):
         self,
         path: Path,
         file_format: UploadFileFormat,
+        *,
+        normalize_images: bool = True,
     ) -> ParserResult: ...
 
     def version(self) -> str: ...

@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
+from file_security.application.services.malware_scan_service import MalwareScanService
 from file_security.cli import bootstrap_admin
 from file_security.domain.errors import InspectionUnavailableError
 from file_security.infrastructure.clamav import DisabledScanner
@@ -23,6 +24,9 @@ pytestmark = pytest.mark.integration
 def sql_app(tmp_path):
     app = create_app()
     app.state.container.scanner = DisabledScanner()
+    app.state.container.malware_service = MalwareScanService(
+        app.state.container.scanner, enabled=False
+    )
     app.state.container.settings = replace(
         app.state.container.settings, clamav_enabled=False, policy_version=uuid4().hex
     )
@@ -148,6 +152,7 @@ def test_failed_scan_removes_normalized_upload(sql_app):
 
     container = sql_app.state.container
     container.scanner = UnavailableScanner()
+    container.malware_service = MalwareScanService(container.scanner)
     key = container.create_api_key().execute(
         project_code="cleanup-" + uuid4().hex,
         project_name="Cleanup",

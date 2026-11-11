@@ -10,12 +10,21 @@ from file_security.application.services.api_key_authentication_service import (
 )
 from file_security.application.services.api_key_service import ApiKeyService
 from file_security.application.services.cached_inspection_service import CachedInspectionService
+from file_security.application.services.format_detection_service import FormatDetectionService
+from file_security.application.services.inspection_policy_service import InspectionPolicyService
+from file_security.application.services.malware_scan_service import MalwareScanService
+from file_security.application.services.structure_inspection_service import (
+    StructureInspectionService,
+)
 from file_security.application.use_cases.authenticate_api_key import AuthenticateApiKeyUseCase
 from file_security.application.use_cases.credentials.create_api_key import CreateApiKeyUseCase
 from file_security.application.use_cases.credentials.list_api_keys import ListApiKeysUseCase
 from file_security.application.use_cases.credentials.revoke_api_key import RevokeApiKeyUseCase
 from file_security.application.use_cases.credentials.rotate_api_key import RotateApiKeyUseCase
+from file_security.application.use_cases.detect_format import DetectFormatUseCase
 from file_security.application.use_cases.inspect_file import InspectFileUseCase
+from file_security.application.use_cases.inspect_structure import InspectStructureUseCase
+from file_security.application.use_cases.scan_malware import ScanMalwareUseCase
 from file_security.domain.errors import MalwareDetectedError
 from file_security.infrastructure.api_key_hasher import ApiKeyHasher
 from file_security.infrastructure.clamav import ClamAVScanner, DisabledScanner
@@ -52,6 +61,11 @@ class ApplicationContainer:
             )
         else:
             self.scanner = DisabledScanner()
+
+        self.policy_service = InspectionPolicyService()
+        self.format_service = FormatDetectionService(self.detector)
+        self.structure_service = StructureInspectionService(self.parser)
+        self.malware_service = MalwareScanService(self.scanner, enabled=settings.clamav_enabled)
 
         self.api_key_service = ApiKeyService(
             hasher=self.hasher,
@@ -102,10 +116,11 @@ class ApplicationContainer:
         with SessionLocal() as session:
             use_case = InspectFileUseCase(
                 upload_store=self.upload_store,
-                detector=self.detector,
+                policy_service=self.policy_service,
+                format_service=self.format_service,
                 inspection_service=CachedInspectionService(
-                    self.parser,
-                    self.scanner,
+                    self.structure_service,
+                    self.malware_service,
                     SqlVerdictRepository(session),
                     SqlAuditRepository(session),
                     self.settings.policy_version,
@@ -120,3 +135,12 @@ class ApplicationContainer:
             except Exception:
                 session.rollback()
                 raise
+
+    def detect_format(self) -> DetectFormatUseCase:
+        return DetectFormatUseCase(self.format_service)
+
+    def scan_malware(self) -> ScanMalwareUseCase:
+        return ScanMalwareUseCase(self.malware_service)
+
+    def inspect_structure(self) -> InspectStructureUseCase:
+        return InspectStructureUseCase(self.structure_service)

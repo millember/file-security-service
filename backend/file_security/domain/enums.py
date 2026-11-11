@@ -21,3 +21,12 @@ class ApiKeyEnvironment(StrEnum):
     DEV = "dev"
     STAGE = "stage"
     LIVE = "live"
+
+
+class InspectionMode(StrEnum):
+    FULL = "full"
+    FORMAT_ONLY = "format"
+    STRUCTURE_ONLY = "structure"
+    ANTIVIRUS_ONLY = "antivirus"
+    STRUCTURE_AND_ANTIVIRUS = "structure_antivirus"
+    IMAGE_NORMALIZE = "image_normalize"

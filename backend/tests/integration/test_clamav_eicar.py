@@ -34,3 +34,26 @@ def test_eicar_is_rejected(managed_app) -> None:
     )
     assert response.status_code == 400
     assert response.json()["code"] == "malware_detected"
+
+
+@pytest.mark.parametrize("endpoint", ["antivirus", "inspect"])
+def test_raw_eicar_rejected_without_format_detection(managed_app, endpoint):
+    app, _ = managed_app
+    scope = "files.antivirus" if endpoint == "antivirus" else "files.inspect"
+    key = app.state.container.create_api_key().execute(
+        project_code="eicar-raw",
+        project_name="Eicar Raw",
+        name="integration",
+        environment="dev",
+        scopes=frozenset({scope}),
+    )
+    payload = b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
+    data = {"profile": "document", "mode": "antivirus"} if endpoint == "inspect" else {}
+    response = TestClient(app).post(
+        "/v1/files/" + endpoint,
+        headers={"Authorization": "Bearer " + key.secret},
+        data=data,
+        files={"file": ("eicar.txt", payload, "text/plain")},
+    )
+    assert response.status_code == 400
+    assert response.json()["code"] == "malware_detected"

@@ -72,3 +72,8 @@ class ProjectDisabledError(FileSecurityError):
     code = "project_disabled"
     public_message = "Проект отключен."
     status_code = 403
+
+
+class InspectionModeNotAllowedError(FileSecurityError):
+    code = "inspection_mode_not_allowed"
+    public_message = "Режим проверки не разрешён для этого профиля."

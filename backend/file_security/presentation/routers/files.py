@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from file_security.application.dto.auth import AuthenticatedProject
-from file_security.domain.enums import UploadProfile
+from file_security.domain.enums import InspectionMode, UploadProfile
 from file_security.domain.scopes import ApiScope
 from file_security.presentation.dependencies import require_scope
 
@@ -22,23 +22,35 @@ def inspect_file(
         AuthenticatedProject,
         Depends(require_scope(ApiScope.FILE_INSPECT)),
     ],
+    mode: Annotated[InspectionMode, Form()] = InspectionMode.FULL,
 ) -> FileResponse:
     container = request.app.state.container
-    with container.inspect_file() as use_case:
-        inspection = use_case.execute(
-            stream=file.file,
-            filename=file.filename or "",
-            profile=profile,
-            project_code=principal.project_code,
-        )
+    inspection = None
+    try:
+        with container.inspect_file() as use_case:
+            inspection = use_case.execute(
+                stream=file.file,
+                filename=file.filename or "",
+                profile=profile,
+                requested_mode=mode,
+                project_code=principal.project_code,
+            )
+    except Exception:
+        if inspection is not None:
+            container.upload_store.cleanup(*inspection.cleanup_paths)
+        raise
 
     return FileResponse(
         path=inspection.path,
         filename=inspection.filename,
         media_type=inspection.mime,
         headers={
-            "X-Malware-Scan": "enabled" if container.settings.clamav_enabled else "disabled",
-            "X-Detected-Format": inspection.file_format.value,
+            "X-Malware-Scan": "enabled"
+            if container.settings.clamav_enabled and inspection.malware_scan_requested
+            else "disabled",
+            "X-Detected-Format": inspection.file_format.value
+            if inspection.file_format
+            else "unknown",
             "X-Detected-Extension": inspection.extension,
             "X-Content-Type-Options": "nosniff",
             "X-Parser-Version": inspection.parser_version,

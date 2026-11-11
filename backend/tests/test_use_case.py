@@ -1,6 +1,12 @@
 from pathlib import Path
 
 from file_security.application.services.cached_inspection_service import CachedInspectionService
+from file_security.application.services.inspection_policy_service import InspectionPolicyService
+from file_security.application.services.malware_scan_service import MalwareScanService
+from file_security.application.services.structure_inspection_service import (
+    StructureInspectionService,
+)
+from file_security.domain.enums import InspectionMode, UploadProfile
 
 
 class Repository:
@@ -39,7 +45,7 @@ def test_clean_verdict_is_cached(tmp_path: Path) -> None:
         (),
         {
             "version": lambda self: "1.0.0",
-            "parse": lambda self, path, fmt: type(
+            "parse": lambda self, path, fmt, **kwargs: type(
                 "Parsed",
                 (),
                 {"path": path, "parser_version": "1.0.0"},
@@ -47,15 +53,18 @@ def test_clean_verdict_is_cached(tmp_path: Path) -> None:
         },
     )()
     use_case = CachedInspectionService(
-        parser,
-        scanner,
+        StructureInspectionService(parser),
+        MalwareScanService(scanner),
         repository,
         type("Audit", (), {"save": lambda _, record: repository.save_audit(record)})(),
         "1.0.0",
     )
 
-    first = use_case.execute(path, "pdf", "test-project")
-    second = use_case.execute(path, "pdf", "test-project")
+    policy = InspectionPolicyService().resolve(
+        profile=UploadProfile.DOCUMENT, requested=InspectionMode.FULL
+    )
+    first = use_case.execute(path, "pdf", "test-project", policy)
+    second = use_case.execute(path, "pdf", "test-project", policy)
 
     assert first.from_cache is False
     assert second.from_cache is True

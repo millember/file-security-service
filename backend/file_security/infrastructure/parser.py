@@ -4,6 +4,8 @@ from concurrent.futures import TimeoutError as FutureTimeout
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
+from PIL import Image
+
 from file_security.domain.enums import UploadFileFormat
 from file_security.domain.errors import FileStructureInvalidError
 from file_security.domain.policies import FORMAT_MIME
@@ -15,9 +17,11 @@ PARSER_TIMEOUT_SECONDS = 5.0
 MAX_UNPACKED_SIZE = 50 * 1024 * 1024
 
 
-def parse_file(path: Path, file_format: UploadFileFormat) -> ParserResult:
+def parse_file(
+    path: Path, file_format: UploadFileFormat, *, normalize_images: bool = True
+) -> ParserResult:
     with ThreadPoolExecutor(max_workers=1) as executor:
-        future = executor.submit(_parse_file, path, file_format)
+        future = executor.submit(_parse_file, path, file_format, normalize_images=normalize_images)
         try:
             return future.result(timeout=PARSER_TIMEOUT_SECONDS)
         except FutureTimeout as exc:
@@ -25,7 +29,9 @@ def parse_file(path: Path, file_format: UploadFileFormat) -> ParserResult:
             raise FileStructureInvalidError(reason="parser timeout") from exc
 
 
-def _parse_file(path: Path, file_format: UploadFileFormat) -> ParserResult:
+def _parse_file(
+    path: Path, file_format: UploadFileFormat, *, normalize_images: bool = True
+) -> ParserResult:
     if not path.is_file():
         raise FileStructureInvalidError(reason="temporary file does not exist")
     if file_format is UploadFileFormat.PDF:
@@ -34,11 +40,21 @@ def _parse_file(path: Path, file_format: UploadFileFormat) -> ParserResult:
         _validate_ooxml(path, file_format)
     output_path = path
     transformed = False
-    if file_format in {
-        UploadFileFormat.JPEG,
-        UploadFileFormat.PNG,
-        UploadFileFormat.WEBP,
-    }:
+    if (
+        file_format
+        in {
+            UploadFileFormat.JPEG,
+            UploadFileFormat.PNG,
+            UploadFileFormat.WEBP,
+        }
+        and not normalize_images
+    ):
+        try:
+            with Image.open(path) as image:
+                image.verify()
+        except (OSError, ValueError, Image.DecompressionBombError) as exc:
+            raise FileStructureInvalidError(reason="invalid image structure") from exc
+    elif file_format in {UploadFileFormat.JPEG, UploadFileFormat.PNG, UploadFileFormat.WEBP}:
         suffix = ".jpg" if file_format is UploadFileFormat.JPEG else f".{file_format.value}"
         with tempfile.NamedTemporaryFile(
             prefix="normalized-",
@@ -49,10 +65,12 @@ def _parse_file(path: Path, file_format: UploadFileFormat) -> ParserResult:
             output_path = Path(output.name)
         try:
             normalize_image(path, output_path, file_format.value)
-        except Exception:
-            output_path.unlink(missing_ok=True)
-            raise
-        transformed = True
+            transformed = True
+        except (OSError, ValueError, Image.DecompressionBombError) as exc:
+            raise FileStructureInvalidError(reason="invalid image structure") from exc
+        finally:
+            if not transformed:
+                output_path.unlink(missing_ok=True)
     return ParserResult(
         path=output_path,
         format=file_format,

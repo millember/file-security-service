@@ -1,14 +1,12 @@
 from typing import BinaryIO
 
 from file_security.application.dto.inspection import InspectionResponse
-from file_security.application.ports.inspection import (
-    FormatDetectorPort,
-    UploadStorePort,
-)
+from file_security.application.ports.inspection import UploadStorePort
 from file_security.application.services.cached_inspection_service import CachedInspectionService
-from file_security.domain.enums import UploadProfile
-from file_security.domain.errors import FileContentMismatchError
-from file_security.domain.policies import PROFILE_MAX_SIZE, expected_format
+from file_security.application.services.format_detection_service import FormatDetectionService
+from file_security.application.services.inspection_policy_service import InspectionPolicyService
+from file_security.domain.enums import InspectionMode, UploadProfile
+from file_security.domain.policies import FORMAT_MIME, PROFILE_MAX_SIZE
 
 
 class InspectFileUseCase:
@@ -16,11 +14,13 @@ class InspectFileUseCase:
         self,
         *,
         upload_store: UploadStorePort,
-        detector: FormatDetectorPort,
+        policy_service: InspectionPolicyService,
+        format_service: FormatDetectionService,
         inspection_service: CachedInspectionService,
     ) -> None:
         self._upload_store = upload_store
-        self._detector = detector
+        self._policy_service = policy_service
+        self._format_service = format_service
         self._inspection_service = inspection_service
 
     def execute(
@@ -30,35 +30,34 @@ class InspectFileUseCase:
         filename: str,
         profile: UploadProfile,
         project_code: str,
+        requested_mode: InspectionMode = InspectionMode.FULL,
     ) -> InspectionResponse:
-
+        policy = self._policy_service.resolve(profile=profile, requested=requested_mode)
         upload = self._upload_store.spool(
-            stream=stream,
-            filename=filename,
-            max_size=PROFILE_MAX_SIZE[profile],
+            stream=stream, filename=filename, max_size=PROFILE_MAX_SIZE[profile]
         )
-
         try:
-            _, expected = expected_format(upload.filename, profile)
-            actual = self._detector.detect(upload.path, upload.filename)
-            if actual != expected:
-                raise FileContentMismatchError(
-                    reason=f"expected={expected.value}, actual={actual.value}"
+            actual = (
+                self._format_service.detect_and_validate(
+                    path=upload.path,
+                    filename=upload.filename,
+                    profile=profile,
                 )
-
-            result = self._inspection_service.execute(upload.path, actual, project_code)
+                if policy.detect_format
+                else None
+            )
+            result = self._inspection_service.execute(upload.path, actual, project_code, policy)
             parsed = result.parsed
-
-            cleanup_paths = tuple(dict.fromkeys((upload.path, parsed.path)))
             return InspectionResponse(
-                path=parsed.path,
+                path=result.path,
                 filename=upload.filename,
                 extension=upload.extension,
-                file_format=parsed.format,
-                mime=parsed.mime,
-                parser_version=parsed.parser_version,
-                transformed=parsed.transformed,
-                cleanup_paths=cleanup_paths,
+                file_format=actual,
+                mime=FORMAT_MIME[actual] if actual else "application/octet-stream",
+                parser_version=parsed.parser_version if parsed else "not-run",
+                transformed=parsed.transformed if parsed else False,
+                cleanup_paths=tuple(dict.fromkeys((upload.path, result.path))),
+                malware_scan_requested=policy.scan_original or policy.scan_output,
             )
         except Exception:
             self._upload_store.cleanup(upload.path)

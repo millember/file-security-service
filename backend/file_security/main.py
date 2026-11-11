@@ -14,7 +14,7 @@ def create_app() -> FastAPI:
 
     app = FastAPI(
         title="File Security Service",
-        version="1.3.0",
+        version="1.4.0",
         root_path=settings.root_path,
     )
     app.state.container = container
