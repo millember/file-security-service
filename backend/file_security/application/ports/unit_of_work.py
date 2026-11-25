@@ -3,7 +3,9 @@ from typing import Protocol, Self
 
 from file_security.application.ports.persistence import (
     ApiKeyRepositoryPort,
+    AuditRepositoryPort,
     ProjectRepositoryPort,
+    VerdictRepositoryPort,
 )
 
 
@@ -13,6 +15,12 @@ class UnitOfWorkPort(Protocol):
 
     @property
     def api_keys(self) -> ApiKeyRepositoryPort: ...
+
+    @property
+    def verdicts(self) -> VerdictRepositoryPort: ...
+
+    @property
+    def audits(self) -> AuditRepositoryPort: ...
 
     def __enter__(self) -> Self: ...
 

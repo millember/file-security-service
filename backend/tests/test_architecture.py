@@ -62,3 +62,29 @@ def test_repositories_do_not_commit() -> None:
             and node.func.attr == "commit"
             for node in ast.walk(tree)
         ), path
+
+
+def test_inner_layers_do_not_import_frameworks() -> None:
+    forbidden = {
+        "domain": {"fastapi", "starlette", "sqlalchemy", "pydantic"},
+        "application": {"fastapi", "starlette", "sqlalchemy", "pydantic"},
+        "presentation": {"sqlalchemy"},
+    }
+    for layer, roots in forbidden.items():
+        assert not [
+            str(path.relative_to(PROJECT_ROOT))
+            for path in python_files(layer)
+            if any(name.split(".", 1)[0] in roots for name in imports_from(path))
+        ]
+
+
+def test_legacy_paths_are_absent() -> None:
+    forbidden = (
+        "application/use_case",
+        "application/ports.py",
+        "application/dto.py",
+        "presentation/routes.py",
+        "composition.py",
+        "infrastructure/persistence/verdict_repository.py",
+    )
+    assert not [name for name in forbidden if (PACKAGE_ROOT / name).exists()]

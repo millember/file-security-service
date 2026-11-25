@@ -1,4 +1,5 @@
 import tempfile
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from file_security.application.services.api_key_authentication_service import (
 from file_security.application.services.api_key_service import ApiKeyService
 from file_security.application.services.cached_inspection_service import CachedInspectionService
 from file_security.application.services.format_detection_service import FormatDetectionService
+from file_security.application.services.inspection_capacity_service import InspectionCapacityService
 from file_security.application.services.inspection_policy_service import InspectionPolicyService
 from file_security.application.services.malware_scan_service import MalwareScanService
 from file_security.application.services.structure_inspection_service import (
@@ -22,10 +24,10 @@ from file_security.application.use_cases.credentials.list_api_keys import ListAp
 from file_security.application.use_cases.credentials.revoke_api_key import RevokeApiKeyUseCase
 from file_security.application.use_cases.credentials.rotate_api_key import RotateApiKeyUseCase
 from file_security.application.use_cases.detect_format import DetectFormatUseCase
+from file_security.application.use_cases.inspect_batch import InspectBatchUseCase
 from file_security.application.use_cases.inspect_file import InspectFileUseCase
 from file_security.application.use_cases.inspect_structure import InspectStructureUseCase
 from file_security.application.use_cases.scan_malware import ScanMalwareUseCase
-from file_security.domain.errors import MalwareDetectedError
 from file_security.infrastructure.api_key_hasher import ApiKeyHasher
 from file_security.infrastructure.clamav import ClamAVScanner, DisabledScanner
 from file_security.infrastructure.config import Settings
@@ -34,9 +36,6 @@ from file_security.infrastructure.files import LocalUploadStore
 from file_security.infrastructure.inspection_metrics import MeasuredInspection
 from file_security.infrastructure.parser.capacity import ParserCapacity
 from file_security.infrastructure.parser.runtime import ProcessParserRuntime
-from file_security.infrastructure.persistence.database import SessionLocal
-from file_security.infrastructure.persistence.repositories.audit import SqlAuditRepository
-from file_security.infrastructure.persistence.repositories.verdicts import SqlVerdictRepository
 from file_security.infrastructure.persistence.unit_of_work import SqlUnitOfWork
 from file_security.infrastructure.secret_generator import TokenUrlSafeSecretGenerator
 from file_security.infrastructure.system_clock import SystemClock
@@ -46,14 +45,17 @@ class ApplicationContainer:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.clock = SystemClock()
-        self.detector = LocalFormatDetector()
+        self.inspection_capacity = InspectionCapacityService(settings.inspection_max_concurrent)
         self.parser_capacity = ParserCapacity(settings.parser_max_processes)
         self.parser = ProcessParserRuntime(
             capacity=self.parser_capacity, timeout_seconds=settings.parser_timeout_seconds
         )
+        self.detector = LocalFormatDetector(self.parser)
         self.hasher = ApiKeyHasher()
         self.secret_generator = TokenUrlSafeSecretGenerator()
-        self.upload_store = LocalUploadStore(Path(tempfile.gettempdir()) / "file-security-v13")
+        self.upload_store = LocalUploadStore.for_worker(
+            Path(tempfile.gettempdir()) / "file-security-workers"
+        )
 
         self.scanner: MalwareScannerPort
         if settings.clamav_enabled:
@@ -68,7 +70,9 @@ class ApplicationContainer:
 
         self.policy_service = InspectionPolicyService()
         self.format_service = FormatDetectionService(self.detector)
-        self.structure_service = StructureInspectionService(self.parser)
+        self.structure_service = StructureInspectionService(
+            self.parser, clean=settings.clean_files, optimize=settings.optimize_files
+        )
         self.malware_service = MalwareScanService(self.scanner, enabled=settings.clamav_enabled)
 
         self.api_key_service = ApiKeyService(
@@ -116,29 +120,33 @@ class ApplicationContainer:
         )
 
     @contextmanager
-    def inspect_file(self):
-        with SessionLocal() as session:
-            use_case = InspectFileUseCase(
+    def inspect_file(self) -> Iterator[MeasuredInspection]:
+        yield self._inspection_workflow()
+
+    def inspect_batch(self) -> InspectBatchUseCase:
+        return InspectBatchUseCase(
+            self._inspection_workflow(),
+            self.upload_store,
+            self.settings.batch_max_files,
+            self.settings.batch_max_concurrency,
+        )
+
+    def _inspection_workflow(self) -> MeasuredInspection:
+        return MeasuredInspection(
+            InspectFileUseCase(
                 upload_store=self.upload_store,
                 policy_service=self.policy_service,
                 format_service=self.format_service,
                 inspection_service=CachedInspectionService(
                     self.structure_service,
                     self.malware_service,
-                    SqlVerdictRepository(session),
-                    SqlAuditRepository(session),
+                    self.uow,
                     self.settings.policy_version,
+                    self.clock,
                 ),
-            )
-            try:
-                yield MeasuredInspection(use_case)
-                session.commit()
-            except MalwareDetectedError:
-                session.commit()
-                raise
-            except Exception:
-                session.rollback()
-                raise
+            ),
+            self.inspection_capacity,
+        )
 
     def detect_format(self) -> DetectFormatUseCase:
         return DetectFormatUseCase(self.format_service)

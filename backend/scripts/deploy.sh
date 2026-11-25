@@ -80,6 +80,8 @@ scp "${scp_options[@]}" deploy/docker-compose.yml \
   "${ssh_target}:/opt/file-security/deploy/docker-compose.yml"
 scp "${scp_options[@]}" deploy/traefik/traefik.yml \
   "${ssh_target}:/opt/file-security/deploy/traefik/traefik.yml"
+scp "${scp_options[@]}" deploy/traefik/dynamic.yml   "${ssh_target}:/opt/file-security/deploy/traefik/dynamic.yml"
+scp "${scp_options[@]}" scripts/restore_db.sh   "${ssh_target}:/opt/file-security/deploy/restore_db.sh"
 scp "${scp_options[@]}" scripts/backup_db.sh \
   "${ssh_target}:/opt/file-security/deploy/backup_db.sh"
 scp "${scp_options[@]}" scripts/authenticated_smoke.sh \
@@ -100,7 +102,7 @@ readonly deploy_directory="/opt/file-security/deploy"
 cd "${deploy_directory}"
 
 if [[ ! -f .env ]]; then
-  echo "Missing ${deploy_directory}/.env with FILE_SECURITY_API_TOKEN" >&2
+  echo "Missing ${deploy_directory}/.env with FILE_SECURITY_SMOKE_KEY" >&2
   exit 1
 fi
 
@@ -109,7 +111,13 @@ if ! grep -q '^POSTGRES_PASSWORD=' .env; then
 fi
 
 chmod 600 .env
-chmod 700 backup_db.sh authenticated_smoke.sh
+chmod 700 backup_db.sh authenticated_smoke.sh restore_db.sh
+
+smoke_key="$(sed -n 's/^FILE_SECURITY_SMOKE_KEY=//p' .env | tail -n 1)"
+if [[ -z "${smoke_key}" ]]; then
+  echo "Set FILE_SECURITY_SMOKE_KEY in ${deploy_directory}/.env before deploying" >&2
+  exit 1
+fi
 
 if [[ -f .release.env ]]; then
   previous_image="$(
@@ -148,6 +156,7 @@ esac
 ./backup_db.sh "${deploy_directory}"
 docker compose "${compose_options[@]}" pull < /dev/null
 docker compose "${compose_options[@]}" up -d postgres < /dev/null
+docker compose "${compose_options[@]}" config --quiet
 docker compose "${compose_options[@]}" run --rm migrate < /dev/null
 
 if [[ "${clamav_enabled,,}" =~ ^(1|true|yes|on)$ ]]; then
@@ -194,18 +203,12 @@ fi
 
 for attempt in $(seq 1 60); do
   if curl --fail --silent http://127.0.0.1:8001/v1/health/ready >/dev/null; then
-    api_token="$(sed -n 's/^FILE_SECURITY_API_TOKEN=//p' .env | tail -n 1)"
-    if [[ -z "${api_token}" ]]; then
-      echo "FILE_SECURITY_API_TOKEN is empty in ${deploy_directory}/.env" >&2
-      exit 1
-    fi
-
     smoke_file="$(mktemp --suffix=.pdf)"
     trap 'rm -f "${smoke_file}"' EXIT
-    printf '%%PDF-1.7\nfile-security-deploy-smoke\n%%%%EOF\n' > "${smoke_file}"
+    docker compose "${compose_options[@]}" exec -T file-security python -c 'import sys; from pypdf import PdfWriter; writer = PdfWriter(); writer.add_blank_page(width=72, height=72); writer.write(sys.stdout.buffer)' > "${smoke_file}"
 
     FILE_SECURITY_BASE_URL="http://127.0.0.1:8001" \
-    FILE_SECURITY_API_KEY="${api_token}" \
+    FILE_SECURITY_API_KEY="${smoke_key}" \
     FILE_SECURITY_SMOKE_FILE="${smoke_file}" \
       ./authenticated_smoke.sh
 

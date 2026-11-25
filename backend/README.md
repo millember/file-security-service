@@ -76,8 +76,7 @@ GitHub Actions запускает Ruff, MyPy, Bandit, pip-audit, unit/integratio
 запускает production-деплой с backup PostgreSQL и Alembic-миграциями.
 
 В production существующий Nginx принимает внешний HTTP-трафик и передаёт маршрут
-`/file-security` на Traefik по `127.0.0.1:8001`. Traefik обнаруживает контейнер
-приложения через Docker provider; порт приложения наружу не публикуется. После
+`/file-security` на Traefik по `127.0.0.1:8001`. Traefik использует статическую маршрутизацию через file provider; порт приложения наружу не публикуется. После
 readiness deploy выполняет запрос с API-токеном и тестовым PDF.
 
 В `Settings → Secrets and variables → Actions` нужны repository secrets:
@@ -90,7 +89,7 @@ readiness deploy выполняет запрос с API-токеном и тес
 `GITHUB_TOKEN` создаётся GitHub автоматически. Отдельный secret PostgreSQL не
 нужен: при первом деплое пароль генерируется на сервере и сохраняется только в
 `/opt/file-security/deploy/.env`. В этом файле заранее должен быть задан
-`FILE_SECURITY_API_TOKEN` с управляемым ключом, имеющим `files.inspect` (имя сохранено для deploy smoke). Общий токен v1.2 больше не принимается.
+`FILE_SECURITY_SMOKE_KEY` с управляемым ключом со scope `files.inspect`.
 
 Релиз `v1.0.0` создаётся только после зелёного workflow:
 

@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from file_security.main import app
+from tests.test_managed_keys import create_key
 
 client = TestClient(app)
 
@@ -28,7 +29,16 @@ def test_readiness() -> None:
     assert response.status_code == 200
 
 
-def test_metrics() -> None:
-    response = client.get("/v1/metrics")
+def test_metrics_requires_scope(managed_app) -> None:
+    app, _ = managed_app
+    client = TestClient(app)
+    assert client.get("/v1/metrics").status_code == 401
+    wrong = create_key(app)
+    assert (
+        client.get("/v1/metrics", headers={"Authorization": f"Bearer {wrong.secret}"}).status_code
+        == 403
+    )
+    key = create_key(app, frozenset({"metrics.read"}))
+    response = client.get("/v1/metrics", headers={"Authorization": f"Bearer {key.secret}"})
     assert response.status_code == 200
     assert "text/plain" in response.headers["content-type"]

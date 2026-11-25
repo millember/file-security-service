@@ -5,6 +5,7 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from file_security.application.dto.auth import AuthenticatedProject
+from file_security.application.dto.request_context import RequestContext
 
 bearer_auth = HTTPBearer(auto_error=False)
 
@@ -45,3 +46,12 @@ def require_scope(scope: str) -> Callable:
         return principal
 
     return dependency
+
+
+def request_context(request: Request, principal: AuthenticatedProject) -> RequestContext:
+    return RequestContext(
+        request.state.request_id,
+        principal.project_id,
+        principal.project_code,
+        principal.api_key_id,
+    )

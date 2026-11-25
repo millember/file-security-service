@@ -1,0 +1,6 @@
+---
+- name: Prepare the File Security deployment directories
+  hosts: file_security
+  become: true
+  roles:
+    - file_security

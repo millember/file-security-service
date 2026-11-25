@@ -8,7 +8,7 @@ from starlette.background import BackgroundTask
 from file_security.application.dto.auth import AuthenticatedProject
 from file_security.domain.enums import InspectionMode, UploadProfile
 from file_security.domain.scopes import ApiScope
-from file_security.presentation.dependencies import require_scope
+from file_security.presentation.dependencies import request_context, require_scope
 
 router = APIRouter(prefix="/v1", tags=["file-inspection"])
 
@@ -33,7 +33,7 @@ def inspect_file(
                 filename=file.filename or "",
                 profile=profile,
                 requested_mode=mode,
-                project_code=principal.project_code,
+                context=request_context(request, principal),
             )
     except Exception:
         if inspection is not None:

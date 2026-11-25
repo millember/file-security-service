@@ -24,7 +24,10 @@ def test_eicar_is_rejected(managed_app) -> None:
     buffer = BytesIO()
     with ZipFile(buffer, "w", ZIP_DEFLATED) as archive:
         archive.writestr("[Content_Types].xml", "<Types />")
-        archive.writestr("word/document.xml", "<w:document />")
+        archive.writestr(
+            "word/document.xml",
+            "<w:document xmlns:w='http://schemas.openxmlformats.org/wordprocessingml/2006/main' />",
+        )
         archive.writestr("word/eicar.txt", eicar)
     response = client.post(
         "/v1/files/inspect",

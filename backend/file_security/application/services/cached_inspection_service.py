@@ -1,17 +1,25 @@
 import hashlib
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from datetime import timedelta
 from pathlib import Path
+from time import monotonic
 
 from file_security.application.dto.persistence import AuditRecord, CachedVerdict
-from file_security.application.ports.persistence import AuditRepositoryPort, VerdictRepositoryPort
+from file_security.application.dto.request_context import RequestContext
+from file_security.application.ports.inspection import StoredUploadPort
+from file_security.application.ports.security import ClockPort
+from file_security.application.ports.unit_of_work import UnitOfWorkPort
 from file_security.application.services.malware_scan_service import MalwareScanService
 from file_security.application.services.structure_inspection_service import (
     StructureInspectionService,
 )
-from file_security.domain.enums import UploadFileFormat
-from file_security.domain.errors import MalwareDetectedError
+from file_security.domain.enums import InspectionMode, UploadFileFormat
+from file_security.domain.errors import FileSecurityError, MalwareDetectedError
 from file_security.domain.inspection_policy import InspectionPolicy
 from file_security.domain.value_objects import ParserResult
+
+CACHE_TTL = timedelta(days=1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,14 +27,12 @@ class InspectionResult:
     path: Path
     parsed: ParserResult | None
     from_cache: bool
+    parser_version: str
 
 
 def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
     with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 class CachedInspectionService:
@@ -34,66 +40,118 @@ class CachedInspectionService:
         self,
         structure_service: StructureInspectionService,
         malware_service: MalwareScanService,
-        repository: VerdictRepositoryPort,
-        audit: AuditRepositoryPort,
+        uow_factory: Callable[[], UnitOfWorkPort],
         policy_version: str,
+        clock: ClockPort,
     ) -> None:
         self._structure = structure_service
         self._malware = malware_service
-        self._repository = repository
-        self._audit = audit
+        self._uow_factory = uow_factory
         self._policy_version = policy_version
+        self._clock = clock
 
     def execute(
         self,
-        path: Path,
+        upload: StoredUploadPort,
         file_format: UploadFileFormat | None,
-        project: str,
+        context: RequestContext,
         policy: InspectionPolicy,
+        started: float,
     ) -> InspectionResult:
-        sha256 = sha256_file(path)
-        cache_key = hashlib.sha256(f"{self._policy_version}:{policy!r}".encode()).hexdigest()[:32]
-        scanning = policy.scan_original or policy.scan_output
-        scanner_version = self._malware.version() if scanning else "not-run"
-        parser_version = self._structure.version() if policy.inspect_structure else "not-run"
-        cached = self._repository.get(sha256, cache_key) if policy.use_cache else None
-        hit = (
-            cached is not None
-            and cached.clean
-            and cached.parser_version == parser_version
-            and cached.clamav_version == scanner_version
+        full = policy.mode is InspectionMode.FULL
+        may_transform = self._structure.transforms(file_format, full=full)
+        scan_output = policy.scan_output or (may_transform and policy.scan_original)
+        scanning = policy.scan_original or scan_output
+        verdict = CachedVerdict(
+            sha256=upload.sha256,
+            policy_version=hashlib.sha256(
+                f"{self._policy_version}:{policy!r}".encode()
+            ).hexdigest()[:32],
+            mode=policy.mode,
+            parser_version=self._structure.version() if policy.inspect_structure else "not-run",
+            clamav_version=self._malware.version() if scanning else "not-run",
+            output_sha256=None,
+            expires_at=self._clock.now() + CACHE_TTL,
         )
-        parsed = None
+        cached = self._read_cache(verdict) if policy.use_cache else None
+        parsed: ParserResult | None = None
+        output_digest = None
+        hit = cached is not None
+        accepted = False
+        audit = AuditRecord(
+            sha256=upload.sha256,
+            project=context.project_code,
+            result="clean" if scanning and self._malware.enabled else "accepted",
+            cache_hit=hit,
+            project_id=context.project_id,
+            api_key_id=context.api_key_id,
+            request_id=context.request_id,
+            mode=policy.mode,
+            file_format=file_format.value if file_format else "unknown",
+            output_sha256=None,
+            parser_version=verdict.parser_version,
+            clamav_version=verdict.clamav_version,
+            duration_ms=0,
+        )
         try:
             if policy.scan_original and not hit:
-                self._malware.require_clean(path)
-            if policy.inspect_structure:
+                self._malware.require_clean(upload.path)
+            if policy.inspect_structure and (not hit or policy.normalize_image or may_transform):
                 if file_format is None:
                     raise ValueError("Structure inspection requires a detected format")
                 parsed = self._structure.inspect(
-                    path=path, file_format=file_format, normalize_images=policy.normalize_image
+                    path=upload.path,
+                    file_format=file_format,
+                    normalize_images=policy.normalize_image,
+                    full=full,
                 )
-            output = parsed.path if parsed is not None else path
-            if policy.scan_output and not hit:
-                self._malware.require_clean(output)
-            if policy.use_cache and not hit:
-                self._repository.save(
-                    CachedVerdict(
-                        sha256=sha256,
-                        clean=True,
-                        policy_version=cache_key,
-                        parser_version=parser_version,
-                        clamav_version=scanner_version,
-                    )
-                )
-            result = "clean" if scanning and self._malware.enabled else "accepted"
-            self._audit.save(AuditRecord(sha256, project, result, hit))
-            return InspectionResult(output, parsed, hit)
-        except Exception as exc:
-            try:
-                if isinstance(exc, MalwareDetectedError):
-                    self._audit.save(AuditRecord(sha256, project, "malware", False))
-            finally:
-                if parsed is not None and parsed.path != path:
-                    parsed.path.unlink(missing_ok=True)
+            output = parsed.path if parsed else upload.path
+            if output != upload.path:
+                output_digest = sha256_file(output)
+                if cached and cached.output_sha256 != output_digest:
+                    hit = False
+                if scan_output and not hit:
+                    self._malware.require_clean(output)
+            audit = replace(audit, cache_hit=hit, output_sha256=output_digest)
+            self._persist(
+                audit,
+                started,
+                replace(verdict, output_sha256=output_digest)
+                if policy.use_cache and not hit
+                else None,
+            )
+            accepted = True
+            return InspectionResult(output, parsed, hit, verdict.parser_version)
+        except FileSecurityError as exc:
+            status = "malware" if isinstance(exc, MalwareDetectedError) else exc.code
+            self._persist(
+                replace(audit, result=status, cache_hit=False, output_sha256=output_digest), started
+            )
             raise
+        finally:
+            if not accepted and parsed and parsed.path != upload.path:
+                parsed.path.unlink(missing_ok=True)
+
+    def _read_cache(self, expected: CachedVerdict) -> CachedVerdict | None:
+        with self._uow_factory() as uow:
+            cached = uow.verdicts.get(expected.sha256, expected.policy_version, expected.mode)
+        if (
+            cached is not None
+            and cached.parser_version == expected.parser_version
+            and cached.clamav_version == expected.clamav_version
+            and cached.expires_at > self._clock.now()
+        ):
+            return cached
+        return None
+
+    def _persist(
+        self,
+        audit: AuditRecord,
+        started: float,
+        verdict: CachedVerdict | None = None,
+    ) -> None:
+        with self._uow_factory() as uow:
+            if verdict is not None:
+                uow.verdicts.save(verdict)
+            uow.audits.save(replace(audit, duration_ms=int((monotonic() - started) * 1000)))
+            uow.commit()

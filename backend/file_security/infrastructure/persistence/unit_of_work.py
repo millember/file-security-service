@@ -6,7 +6,9 @@ from sqlalchemy.orm import Session
 
 from file_security.infrastructure.persistence.database import SessionLocal
 from file_security.infrastructure.persistence.repositories.api_keys import SqlApiKeyRepository
+from file_security.infrastructure.persistence.repositories.audit import SqlAuditRepository
 from file_security.infrastructure.persistence.repositories.projects import SqlProjectRepository
+from file_security.infrastructure.persistence.repositories.verdicts import SqlVerdictRepository
 
 
 class SqlUnitOfWork:
@@ -15,6 +17,8 @@ class SqlUnitOfWork:
         self._session: Session | None = None
         self.projects: SqlProjectRepository
         self.api_keys: SqlApiKeyRepository
+        self.verdicts: SqlVerdictRepository
+        self.audits: SqlAuditRepository
 
     def __enter__(self) -> Self:
         if self._session is not None:
@@ -22,6 +26,8 @@ class SqlUnitOfWork:
         self._session = self._session_factory()
         self.projects = SqlProjectRepository(self._session)
         self.api_keys = SqlApiKeyRepository(self._session)
+        self.verdicts = SqlVerdictRepository(self._session)
+        self.audits = SqlAuditRepository(self._session)
         return self
 
     def __exit__(

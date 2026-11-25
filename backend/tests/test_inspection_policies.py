@@ -25,6 +25,9 @@ from file_security.domain.errors import (
 from file_security.domain.policies import FORMAT_MIME
 from file_security.domain.value_objects import ParserResult, ScanResult
 from file_security.infrastructure.files import LocalUploadStore
+from file_security.infrastructure.system_clock import SystemClock
+from tests.fakes import inspection_context, inspection_uow
+from tests.pdf_sample import sample_pdf
 from tests.test_managed_keys import create_key
 
 
@@ -33,7 +36,7 @@ class MemoryVerdicts:
         self.verdicts = {}
         self.audit = []
 
-    def get(self, sha, version):
+    def get(self, sha, version, mode):
         return self.verdicts.get((sha, version))
 
     def save(self, record):
@@ -95,9 +98,9 @@ def pipeline(tmp_path, *, photo=False):
     service = CachedInspectionService(
         StructureInspectionService(RecordingParser(events)),
         MalwareScanService(scanner),
-        repository,
-        repository,
+        lambda: inspection_uow(repository, repository),
         "1.4.0",
+        SystemClock(),
     )
     use_case = InspectFileUseCase(
         upload_store=LocalUploadStore(tmp_path),
@@ -115,7 +118,7 @@ def inspect(use_case, mode, photo=False):
         stream=BytesIO(b"input bytes"),
         filename="a.jpg" if photo else "a.pdf",
         profile=Profile.PHOTO if photo else Profile.DOCUMENT,
-        project_code="test",
+        context=inspection_context(),
         requested_mode=mode,
     )
 
@@ -221,9 +224,9 @@ def diagnostics_app(managed_app, monkeypatch):
             inspection_service=CachedInspectionService(
                 container.structure_service,
                 container.malware_service,
-                repository,
-                repository,
+                lambda: inspection_uow(repository, repository),
                 "1.4.0",
+                SystemClock(),
             ),
         )
 
@@ -231,7 +234,9 @@ def diagnostics_app(managed_app, monkeypatch):
     return app, scanner, events
 
 
-def post(client, endpoint, secret, payload=b"%PDF-1.7\n%%EOF", filename="a.pdf", **data):
+def post(client, endpoint, secret, payload=None, filename="a.pdf", **data):
+    if payload is None:
+        payload = sample_pdf()
     return client.post(
         "/v1/files/" + endpoint,
         headers={"Authorization": "Bearer " + secret},

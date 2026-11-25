@@ -12,6 +12,9 @@ class FileVerdict(Base):
 
     sha256: Mapped[str] = mapped_column(String(64), primary_key=True)
     policy_version: Mapped[str] = mapped_column(String(32), primary_key=True)
+    inspection_mode: Mapped[str] = mapped_column(String(32), primary_key=True)
+    output_sha256: Mapped[str | None] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     clean: Mapped[bool] = mapped_column(Boolean, nullable=False)
     parser_version: Mapped[str] = mapped_column(String(32), nullable=False)
     clamav_version: Mapped[str] = mapped_column(String(128), nullable=False)
@@ -29,6 +32,15 @@ class FileAudit(Base):
     sha256: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
     project: Mapped[str] = mapped_column(String(128), nullable=False)
     result: Mapped[str] = mapped_column(String(32), nullable=False)
+    project_id: Mapped[UUID | None] = mapped_column(ForeignKey("project.id", ondelete="SET NULL"))
+    api_key_id: Mapped[UUID | None] = mapped_column(ForeignKey("api_key.id", ondelete="SET NULL"))
+    request_id: Mapped[str | None] = mapped_column(String(64))
+    inspection_mode: Mapped[str | None] = mapped_column(String(32))
+    file_format: Mapped[str | None] = mapped_column(String(32))
+    output_sha256: Mapped[str | None] = mapped_column(String(64))
+    parser_version: Mapped[str | None] = mapped_column(String(32))
+    clamav_version: Mapped[str | None] = mapped_column(String(128))
+    duration_ms: Mapped[int | None]
     cache_hit: Mapped[bool] = mapped_column(Boolean, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

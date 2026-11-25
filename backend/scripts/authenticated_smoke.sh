@@ -14,16 +14,16 @@ cleanup() {
 
 trap cleanup EXIT
 
-curl \
+printf 'Authorization: Bearer %s\n' "${FILE_SECURITY_API_KEY}" | curl \
   --fail \
   --silent \
   --show-error \
-  -H "Authorization: Bearer ${FILE_SECURITY_API_KEY}" \
+  --header @- \
   -F "profile=document" \
   -F "file=@${FILE_SECURITY_SMOKE_FILE}" \
   "${FILE_SECURITY_BASE_URL}/v1/files/inspect" \
   --output "${output}"
 
-test -s "${output}"
+cmp -s -- "${FILE_SECURITY_SMOKE_FILE}" "${output}"
 
 echo "Authenticated smoke passed"

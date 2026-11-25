@@ -16,12 +16,13 @@ from file_security.infrastructure.parser.capacity import ParserCapacity
 from file_security.infrastructure.parser.limits import ParserResourceLimits
 from file_security.infrastructure.parser.runtime import ProcessParserRuntime
 from tests import parser_workers as workers
+from tests.pdf_sample import sample_pdf
 
 
 @pytest.fixture
 def source(tmp_path):
     path = tmp_path / "source.pdf"
-    path.write_bytes(b"%PDF-1.7\n%%EOF")
+    path.write_bytes(sample_pdf())
     return path
 
 
@@ -41,7 +42,7 @@ def assert_reaped(source):
 
 def test_valid_result_and_no_workspace_leaks(source):
     result = runtime().parse(source, Format.PDF)
-    assert result.path == source and result.parser_version == "1.5.0"
+    assert result.path == source and result.parser_version == "1.7.0"
     assert not result.transformed
     assert list(source.parent.iterdir()) == [source]
 
@@ -66,7 +67,7 @@ def test_child_exception_releases_capacity_and_preserves_parent(source):
     with pytest.raises(FileStructureInvalidError) as error:
         parser.parse(source, Format.PDF)
     assert "invalid PDF structure" in error.value.reason
-    source.write_bytes(b"%PDF-1.7\n%%EOF")
+    source.write_bytes(sample_pdf())
     assert parser.parse(source, Format.PDF).path == source
     assert not list(source.parent.glob("parser-*"))
 

@@ -12,6 +12,8 @@ class ParserPort(Protocol):
         file_format: UploadFileFormat,
         *,
         normalize_images: bool = True,
+        clean: bool = False,
+        optimize: bool = False,
     ) -> ParserResult: ...
 
     def version(self) -> str: ...
@@ -32,6 +34,9 @@ class FormatDetectorPort(Protocol):
 
 
 class StoredUploadPort(Protocol):
+    @property
+    def sha256(self) -> str: ...
+
     @property
     def path(self) -> Path: ...
 

@@ -11,6 +11,7 @@ from file_security.domain.enums import UploadFileFormat
 from file_security.domain.errors import FileStructureInvalidError, InspectionUnavailableError
 from file_security.domain.policies import FORMAT_MIME
 from file_security.domain.value_objects import ParserResult
+from file_security.infrastructure.detector import detect_container
 from file_security.infrastructure.parser.basic_inspector import PARSER_VERSION, inspect_file
 from file_security.infrastructure.parser.capacity import ParserCapacity
 from file_security.infrastructure.parser.limits import ParserResourceLimits, apply_resource_limits
@@ -28,16 +29,22 @@ def _child_main(
 ) -> None:
     try:
         apply_resource_limits(limits)
-        result = inspect_file(
-            Path(path),
-            UploadFileFormat(file_format),
-            normalize_images=normalize_images,
-            output_dir=Path(output_dir),
-        )
-        payload = {
-            "output": result.path.name if result.transformed else None,
-            "transformed": result.transformed,
-        }
+        if file_format == "detect":
+            payload: dict[str, object] = {"format": detect_container(Path(path)).value}
+        else:
+            mode, _, format_name = file_format.partition(":")
+            result = inspect_file(
+                Path(path),
+                UploadFileFormat(format_name or mode),
+                normalize_images=normalize_images,
+                output_dir=Path(output_dir),
+                clean=mode in {"clean", "clean-optimize"},
+                optimize=mode in {"optimize", "clean-optimize"},
+            )
+            payload = {
+                "output": result.path.name if result.transformed else None,
+                "transformed": result.transformed,
+            }
     except BaseException as exc:
         reason = exc.reason if isinstance(exc, FileStructureInvalidError) else str(exc)
         payload = {"error": f"{type(exc).__name__}: {reason}"[:512]}
@@ -75,18 +82,43 @@ class ProcessParserRuntime:
         self._context = mp.get_context("spawn")
 
     def parse(
-        self, path: Path, file_format: UploadFileFormat, *, normalize_images: bool = True
+        self,
+        path: Path,
+        file_format: UploadFileFormat,
+        *,
+        normalize_images: bool = True,
+        clean: bool = False,
+        optimize: bool = False,
     ) -> ParserResult:
+        path = path.resolve()
+        mode = "-".join(
+            name for name, enabled in (("clean", clean), ("optimize", optimize)) if enabled
+        )
+        action = f"{mode}:{file_format.value}" if mode else file_format.value
+        with tempfile.TemporaryDirectory(prefix="parser-", dir=path.parent) as directory:
+            payload = self._run_child(path, action, normalize_images, directory)
+            return self._result(
+                payload, Path(directory), path, file_format, normalize_images or bool(mode)
+            )
+
+    def detect(self, path: Path) -> UploadFileFormat:
+        path = path.resolve()
+        with tempfile.TemporaryDirectory(prefix="parser-", dir=path.parent) as directory:
+            payload = self._run_child(path, "detect", False, directory)
+        if isinstance(payload, dict):
+            if isinstance(payload.get("error"), str):
+                raise FileStructureInvalidError(reason=payload["error"])
+            detected = payload.get("format")
+            if isinstance(detected, str):
+                try:
+                    return UploadFileFormat(detected)
+                except ValueError:
+                    pass
+        raise FileStructureInvalidError(reason="invalid detector result")
+
+    def _run_child(self, path: Path, action: str, normalize_images: bool, directory: str) -> object:
         self._capacity.acquire(timeout=1.0)
         try:
-            return self._parse_in_child(path.resolve(), file_format, normalize_images)
-        finally:
-            self._capacity.release()
-
-    def _parse_in_child(
-        self, path: Path, file_format: UploadFileFormat, normalize_images: bool
-    ) -> ParserResult:
-        with tempfile.TemporaryDirectory(prefix="parser-", dir=path.parent) as directory:
             reader, writer = self._context.Pipe(duplex=False)
             process = None
             started = False
@@ -96,7 +128,7 @@ class ProcessParserRuntime:
                     args=(
                         writer,
                         str(path),
-                        file_format.value,
+                        action,
                         normalize_images,
                         directory,
                         self._limits,
@@ -127,7 +159,7 @@ class ProcessParserRuntime:
                     raise FileStructureInvalidError(
                         reason="parser child exited without a valid result"
                     ) from exc
-                return self._result(payload, Path(directory), path, file_format, normalize_images)
+                return payload
             finally:
                 try:
                     if process is not None:
@@ -137,6 +169,8 @@ class ProcessParserRuntime:
                 finally:
                     reader.close()
                     writer.close()
+        finally:
+            self._capacity.release()
 
     def _result(
         self,
@@ -159,7 +193,12 @@ class ProcessParserRuntime:
             if (
                 not normalize_images
                 or file_format
-                not in {UploadFileFormat.JPEG, UploadFileFormat.PNG, UploadFileFormat.WEBP}
+                not in {
+                    UploadFileFormat.JPEG,
+                    UploadFileFormat.PNG,
+                    UploadFileFormat.WEBP,
+                    UploadFileFormat.PDF,
+                }
                 or not isinstance(output, str)
                 or Path(output).name != output
             ):

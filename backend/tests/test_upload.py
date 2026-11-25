@@ -1,5 +1,6 @@
 from contextlib import contextmanager
 from io import BytesIO
+from types import SimpleNamespace
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -19,8 +20,11 @@ from file_security.application.use_cases.inspect_file import InspectFileUseCase
 from file_security.infrastructure.clamav import ScanResult
 from file_security.infrastructure.parser.capacity import ParserCapacity
 from file_security.infrastructure.parser.runtime import ProcessParserRuntime
+from file_security.infrastructure.system_clock import SystemClock
 from file_security.main import app
 from file_security.presentation.dependencies import require_project
+from tests.fakes import inspection_uow
+from tests.pdf_sample import sample_pdf
 
 
 class CleanScanner:
@@ -35,7 +39,7 @@ class MemoryRepository:
     def __init__(self) -> None:
         self.verdicts = {}
 
-    def get(self, sha256, policy_version):
+    def get(self, sha256, policy_version, mode):
         return self.verdicts.get((sha256, policy_version))
 
     def save(self, verdict) -> None:
@@ -57,11 +61,11 @@ class FakeInspectFileFactory:
                 ProcessParserRuntime(capacity=ParserCapacity(1))
             ),
             malware_service=MalwareScanService(self.scanner),
-            repository=self.repository,
-            audit=type(
-                "Audit", (), {"save": lambda _, record: self.repository.save_audit(record)}
-            )(),
+            uow_factory=lambda: inspection_uow(
+                self.repository, SimpleNamespace(save=self.repository.save_audit)
+            ),
             policy_version="1.0.0-test",
+            clock=SystemClock(),
         )
 
 
@@ -94,7 +98,10 @@ def make_docx() -> bytes:
     buffer = BytesIO()
     with ZipFile(buffer, "w", ZIP_DEFLATED) as archive:
         archive.writestr("[Content_Types].xml", "<Types />")
-        archive.writestr("word/document.xml", "<w:document />")
+        archive.writestr(
+            "word/document.xml",
+            "<w:document xmlns:w='http://schemas.openxmlformats.org/wordprocessingml/2006/main' />",
+        )
     return buffer.getvalue()
 
 
@@ -119,7 +126,7 @@ def make_xlsx() -> bytes:
 
 
 def test_real_pdf_is_detected() -> None:
-    payload = b"%PDF-1.7\nminimal-for-v05\n%%EOF"
+    payload = sample_pdf()
     response = client.post(
         "/v1/files/inspect",
         data={"profile": "document"},

@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, Field
 
-from file_security.domain.enums import ApiKeyEnvironment
+from file_security.domain.enums import ApiKeyEnvironment, InspectionMode, UploadProfile
 from file_security.domain.scopes import ApiScope
 
 
@@ -37,3 +37,14 @@ class ApiKeyListItem(BaseModel):
     expires_at: datetime | None
     last_used_at: datetime | None
     revoked_at: datetime | None
+
+
+class BatchParameters(BaseModel):
+    profile: UploadProfile
+    mode: InspectionMode = InspectionMode.FULL
+
+
+class ErrorResponse(BaseModel):
+    code: str
+    detail: str
+    request_id: str | None

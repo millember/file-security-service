@@ -1,5 +1,6 @@
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from uuid import uuid4
 
 import pytest
@@ -16,6 +17,7 @@ from file_security.infrastructure.persistence.models import ApiKey, FileAudit, P
 from file_security.infrastructure.persistence.repositories.api_keys import SqlApiKeyRepository
 from file_security.infrastructure.persistence.unit_of_work import SqlUnitOfWork
 from file_security.main import create_app
+from tests.pdf_sample import sample_pdf
 
 pytestmark = pytest.mark.integration
 
@@ -39,7 +41,7 @@ def post_file(client, secret):
         "/v1/files/inspect",
         headers={"Authorization": f"Bearer {secret}"},
         data={"profile": "document"},
-        files={"file": ("test.pdf", b"%PDF-1.7\n%%EOF", "application/pdf")},
+        files={"file": ("test.pdf", sample_pdf(), "application/pdf")},
     )
 
 
@@ -62,13 +64,18 @@ def test_bootstrap_admin_to_revoke_sql(sql_app, capsys):
     for _ in range(2):
         response = post_file(client, key["api_key"])
         assert response.status_code == 200
-        assert response.content == b"%PDF-1.7\n%%EOF"
+        assert response.content == sample_pdf()
         assert response.headers["x-malware-scan"] == "disabled"
     with SessionLocal() as session:
         audits = session.scalars(
             select(FileAudit).where(FileAudit.project == code).order_by(FileAudit.id)
         ).all()
         assert [a.cache_hit for a in audits] == [False, True]
+        assert all(a.inspection_mode == "full" for a in audits)
+        assert all(a.file_format == "pdf" for a in audits)
+        assert all(a.sha256 == sha256(sample_pdf()).hexdigest() for a in audits)
+        assert all(a.duration_ms is not None for a in audits)
+        assert len({a.request_id for a in audits if a.request_id is not None}) == 2
         row = session.scalar(select(ApiKey).where(ApiKey.key_prefix == key["key_prefix"]))
         assert row.last_used_at is not None
         assert row.secret_hash != key["api_key"].partition(".")[2]

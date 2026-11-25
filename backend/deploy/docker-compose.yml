@@ -10,8 +10,8 @@ services:
       - "127.0.0.1:8001:80"
 
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro
 
     depends_on:
       file-security:
@@ -76,6 +76,7 @@ services:
 
     networks:
       - file-security-backend
+      - clamav-updates
 
   file-security:
     image: ${FILE_SECURITY_IMAGE}
@@ -98,6 +99,12 @@ services:
       POLICY_VERSION: ${POLICY_VERSION:-1.4.0}
       PARSER_TIMEOUT_SECONDS: ${PARSER_TIMEOUT_SECONDS:-10}
       PARSER_MAX_PROCESSES: ${PARSER_MAX_PROCESSES:-4}
+      FILE_SECURITY_CLEAN_FILES: ${FILE_SECURITY_CLEAN_FILES:-true}
+      FILE_SECURITY_OPTIMIZE_FILES: ${FILE_SECURITY_OPTIMIZE_FILES:-false}
+      INSPECTION_MAX_CONCURRENT: ${INSPECTION_MAX_CONCURRENT:-8}
+      BATCH_MAX_FILES: ${BATCH_MAX_FILES:-20}
+      BATCH_MAX_TOTAL_BYTES: ${BATCH_MAX_TOTAL_BYTES:-104857600}
+      BATCH_MAX_CONCURRENCY: ${BATCH_MAX_CONCURRENCY:-4}
 
     depends_on:
       postgres:
@@ -105,13 +112,6 @@ services:
 
     expose:
       - "8001"
-
-    labels:
-      - traefik.enable=true
-      - traefik.http.routers.file-security.rule=PathPrefix(`/`)
-      - traefik.http.routers.file-security.entrypoints=web
-      - traefik.http.services.file-security.loadbalancer.server.port=8001
-      - traefik.docker.network=file-security-edge
 
     networks:
       - file-security-edge
@@ -125,3 +125,5 @@ networks:
   file-security-edge:
     name: file-security-edge
   file-security-backend:
+    internal: true
+  clamav-updates:

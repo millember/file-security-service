@@ -1,0 +1,7 @@
+---
+file_security_deploy_dir: /opt/file-security/deploy
+file_security_user: file-security
+file_security_group: file-security
+file_security_nginx_snippet_dir: /etc/nginx/snippets
+file_security_nginx_location: /file-security
+file_security_local_port: 8001

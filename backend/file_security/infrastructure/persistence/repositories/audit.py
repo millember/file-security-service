@@ -15,6 +15,15 @@ class SqlAuditRepository:
                 project=record.project,
                 result=record.result,
                 cache_hit=record.cache_hit,
+                project_id=record.project_id,
+                api_key_id=record.api_key_id,
+                request_id=record.request_id,
+                inspection_mode=record.mode.value,
+                file_format=record.file_format,
+                output_sha256=record.output_sha256,
+                parser_version=record.parser_version,
+                clamav_version=record.clamav_version,
+                duration_ms=record.duration_ms,
             )
         )
         self._session.flush()

@@ -1,3 +1,4 @@
+import { version } from "../../package.json";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Check, Download, FileCheck2, FileUp, LoaderCircle, ShieldCheck } from "lucide-react";
 import { extensions, maxSize, validateUpload } from "../domain/inspection";
@@ -40,7 +41,7 @@ export function Inspector({ repository }: { repository: InspectionRepository }) 
     <header><a className="brand" href="https://oppennec.ru">oppennec <span>/ LAB</span></a><a className="nav" href="https://pet.oppennec.ru">Пет-проекты <ArrowUpRight size={16}/></a></header>
     <main id="main">
       <a className="back" href="https://pet.oppennec.ru"><ArrowLeft size={16}/> Все проекты</a>
-      <div className="intro"><div><span className="eyebrow">FILE SECURITY / 01</span><h1>Что внутри<br/>твоего <em>файла?</em></h1><p className="lead">Расширение — только имя.<br/>Проверим реальный формат и структуру.</p></div><div className="hero-mark" aria-hidden="true"><ShieldCheck size={112} strokeWidth={1}/><span>LOOK INSIDE ↗</span></div></div>
+      <div className="intro"><div><span className="eyebrow">FILE SECURITY / v{version}</span><h1>Что внутри<br/>твоего <em>файла?</em></h1><p className="lead">Расширение — только имя.<br/>Проверим реальный формат и структуру.</p></div><div className="hero-mark" aria-hidden="true"><ShieldCheck size={112} strokeWidth={1}/><span>LOOK INSIDE ↗</span></div></div>
       <div className="workspace">
         <section className="panel" aria-labelledby="upload-title">
           <div className="panel-heading"><h2 id="upload-title">Проверка файла</h2><span>01 / UPLOAD</span></div>

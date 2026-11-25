@@ -4,7 +4,7 @@ from PIL import Image
 
 from file_security.domain.enums import UploadFileFormat
 from file_security.domain.policies import FORMAT_MIME
-from file_security.infrastructure.detector import detect_format
+from file_security.infrastructure.detector import detect_signature
 from file_security.main import app
 
 
@@ -14,7 +14,7 @@ def test_real_png_is_detected(tmp_path) -> None:
     Image.new("RGB", (8, 8), "white").save(buffer, format="PNG")
     path.write_bytes(buffer.getvalue())
 
-    assert detect_format(path, "image.png") is UploadFileFormat.PNG
+    assert detect_signature(path) is UploadFileFormat.PNG
 
 
 def test_xlsx_uses_canonical_mime() -> None:
@@ -25,4 +25,4 @@ def test_xlsx_uses_canonical_mime() -> None:
 
 
 def test_app_version_matches_release() -> None:
-    assert app.version == "1.5.0"
+    assert app.version == "2.0.0"

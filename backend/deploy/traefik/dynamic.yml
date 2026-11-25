@@ -1,0 +1,23 @@
+http:
+  routers:
+    file-security:
+      rule: PathPrefix(`/`)
+      entryPoints: [web]
+      service: file-security
+    file-security-batch:
+      rule: Path(`/v1/files/inspect-batch`) && Method(`POST`)
+      entryPoints: [web]
+      service: file-security
+      middlewares: [batch-rate, batch-concurrency, batch-body]
+  services:
+    file-security:
+      loadBalancer:
+        servers:
+          - url: http://file-security:8001
+  middlewares:
+    batch-rate:
+      rateLimit: {average: 2, burst: 4}
+    batch-concurrency:
+      inFlightReq: {amount: 4}
+    batch-body:
+      buffering: {maxRequestBodyBytes: 104923136, memRequestBodyBytes: 1048576}

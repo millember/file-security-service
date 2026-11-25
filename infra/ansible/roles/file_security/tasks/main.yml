@@ -1,0 +1,47 @@
+---
+- name: Create the service group
+  ansible.builtin.group:
+    name: "{{ file_security_group }}"
+    system: true
+
+- name: Create the service account
+  ansible.builtin.user:
+    name: "{{ file_security_user }}"
+    group: "{{ file_security_group }}"
+    system: true
+    create_home: false
+
+- name: Prepare the release directory
+  ansible.builtin.file:
+    path: "{{ file_security_deploy_dir }}/{{ item }}"
+    state: directory
+    owner: "{{ file_security_user }}"
+    group: "{{ file_security_group }}"
+    mode: "0750"
+  loop:
+    - ""
+    - traefik
+
+- name: Restrict the backup directory
+  ansible.builtin.file:
+    path: "{{ file_security_deploy_dir }}/backups"
+    state: directory
+    owner: "{{ file_security_user }}"
+    group: "{{ file_security_group }}"
+    mode: "0700"
+
+- name: Prepare the Nginx snippet directory
+  ansible.builtin.file:
+    path: "{{ file_security_nginx_snippet_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the snippet for the existing TLS virtual host
+  ansible.builtin.template:
+    src: nginx-location.conf.j2
+    dest: "{{ file_security_nginx_snippet_dir }}/file-security.conf"
+    owner: root
+    group: root
+    mode: "0644"

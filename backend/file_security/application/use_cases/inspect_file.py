@@ -1,6 +1,8 @@
+from time import monotonic
 from typing import BinaryIO
 
 from file_security.application.dto.inspection import InspectionResponse
+from file_security.application.dto.request_context import RequestContext
 from file_security.application.ports.inspection import UploadStorePort
 from file_security.application.services.cached_inspection_service import CachedInspectionService
 from file_security.application.services.format_detection_service import FormatDetectionService
@@ -29,9 +31,10 @@ class InspectFileUseCase:
         stream: BinaryIO,
         filename: str,
         profile: UploadProfile,
-        project_code: str,
+        context: RequestContext,
         requested_mode: InspectionMode = InspectionMode.FULL,
     ) -> InspectionResponse:
+        started = monotonic()
         policy = self._policy_service.resolve(profile=profile, requested=requested_mode)
         upload = self._upload_store.spool(
             stream=stream, filename=filename, max_size=PROFILE_MAX_SIZE[profile]
@@ -46,7 +49,7 @@ class InspectFileUseCase:
                 if policy.detect_format
                 else None
             )
-            result = self._inspection_service.execute(upload.path, actual, project_code, policy)
+            result = self._inspection_service.execute(upload, actual, context, policy, started)
             parsed = result.parsed
             return InspectionResponse(
                 path=result.path,
@@ -54,7 +57,7 @@ class InspectFileUseCase:
                 extension=upload.extension,
                 file_format=actual,
                 mime=FORMAT_MIME[actual] if actual else "application/octet-stream",
-                parser_version=parsed.parser_version if parsed else "not-run",
+                parser_version=result.parser_version,
                 transformed=parsed.transformed if parsed else False,
                 cleanup_paths=tuple(dict.fromkeys((upload.path, result.path))),
                 malware_scan_requested=policy.scan_original or policy.scan_output,

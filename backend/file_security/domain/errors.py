@@ -77,3 +77,8 @@ class ProjectDisabledError(FileSecurityError):
 class InspectionModeNotAllowedError(FileSecurityError):
     code = "inspection_mode_not_allowed"
     public_message = "Режим проверки не разрешён для этого профиля."
+
+
+class BatchFileCountError(FileSecurityError):
+    code = "batch_file_count_invalid"
+    public_message = "Недопустимое количество файлов в пакете."

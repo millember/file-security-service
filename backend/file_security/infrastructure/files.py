@@ -1,3 +1,7 @@
+import atexit
+import fcntl
+import hashlib
+import shutil
 import tempfile
 import unicodedata
 from dataclasses import dataclass
@@ -15,6 +19,7 @@ class StoredUpload:
     filename: str
     extension: str
     size: int
+    sha256: str
 
 
 class LocalUploadStore:
@@ -22,6 +27,36 @@ class LocalUploadStore:
         self._work_dir = work_dir
         self._chunk_size = chunk_size
         self._work_dir.mkdir(parents=True, exist_ok=True)
+
+    @classmethod
+    def for_worker(cls, root: Path) -> "LocalUploadStore":
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # Serialize discovery with workspace registration across workers.
+        with (root / ".registration.lock").open("ab") as registration:
+            fcntl.flock(registration, fcntl.LOCK_EX)
+            for entry in root.iterdir():
+                if not entry.name.startswith("worker-") or entry.is_symlink() or not entry.is_dir():
+                    continue
+                with (entry / ".lease").open("ab") as lease:
+                    try:
+                        fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        continue
+                    shutil.rmtree(entry)
+            work_dir = Path(tempfile.mkdtemp(prefix="worker-", dir=root))
+            lease = (work_dir / ".lease").open("ab")
+            fcntl.flock(lease, fcntl.LOCK_EX)
+        atexit.register(cls._close_workspace, work_dir, lease)
+        return cls(work_dir)
+
+    @staticmethod
+    def _close_workspace(work_dir: Path, lease: BinaryIO) -> None:
+        try:
+            with (work_dir.parent / ".registration.lock").open("ab") as registration:
+                fcntl.flock(registration, fcntl.LOCK_EX)
+                shutil.rmtree(work_dir, ignore_errors=True)
+        finally:
+            lease.close()
 
     def spool(
         self,
@@ -33,6 +68,7 @@ class LocalUploadStore:
         self._validate_filename(filename)
         extension = Path(filename).suffix.lower().lstrip(".")
         size = 0
+        digest = hashlib.sha256()
 
         with tempfile.NamedTemporaryFile(
             mode="wb", prefix="upload-", dir=self._work_dir, delete=False
@@ -43,6 +79,7 @@ class LocalUploadStore:
                     size += len(chunk)
                     if size > max_size:
                         raise FileTooLargeError(reason=f"received={size}, max={max_size}")
+                    digest.update(chunk)
                     target.write(chunk)
             except Exception:
                 path.unlink(missing_ok=True)
@@ -52,7 +89,9 @@ class LocalUploadStore:
             path.unlink(missing_ok=True)
             raise FileEmptyError()
 
-        return StoredUpload(path=path, filename=filename, extension=extension, size=size)
+        return StoredUpload(
+            path=path, filename=filename, extension=extension, size=size, sha256=digest.hexdigest()
+        )
 
     @staticmethod
     def cleanup(*paths: Path) -> None:

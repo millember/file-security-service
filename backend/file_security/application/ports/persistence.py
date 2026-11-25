@@ -5,6 +5,7 @@ from uuid import UUID
 
 from file_security.application.dto.credentials import ApiKeyRecord, ProjectRecord
 from file_security.application.dto.persistence import AuditRecord, CachedVerdict
+from file_security.domain.enums import InspectionMode
 
 
 class ProjectRepositoryPort(Protocol):
@@ -59,7 +60,9 @@ class ApiKeyRepositoryPort(Protocol):
 
 
 class VerdictRepositoryPort(Protocol):
-    def get(self, sha256: str, policy_version: str) -> CachedVerdict | None: ...
+    def get(
+        self, sha256: str, policy_version: str, mode: InspectionMode
+    ) -> CachedVerdict | None: ...
     def save(self, verdict: CachedVerdict) -> None: ...
 
 

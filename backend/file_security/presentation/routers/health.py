@@ -19,11 +19,3 @@ def readiness(request: Request) -> dict[str, str]:
         raise HTTPException(status_code=503, detail="database unavailable")
 
     return {"status": "ok"}
-
-
-@router.get("/metrics", include_in_schema=False)
-def metrics():
-    from fastapi.responses import Response
-    from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
-
-    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)

@@ -1,0 +1,50 @@
+name: pet-file-v2
+services:
+  file-api:
+    container_name: pet-file-api-v2
+    build: ./backend
+    image: oppennec/pet-file-api:2.0.0
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp:size=256m,noexec,nosuid,nodev"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    mem_limit: 512m
+    environment:
+      DATABASE_URL: postgresql+psycopg://file_security:${POSTGRES_PASSWORD:?required}@file-db:5432/file_security
+      FILE_SECURITY_CLAMAV_ENABLED: "false"
+      PARSER_MAX_PROCESSES: "2"
+      FILE_SECURITY_CLEAN_FILES: ${FILE_SECURITY_CLEAN_FILES:-true}
+      FILE_SECURITY_OPTIMIZE_FILES: ${FILE_SECURITY_OPTIMIZE_FILES:-false}
+    command: ["uvicorn", "file_security.main:app", "--host", "0.0.0.0", "--port", "8001", "--limit-concurrency", "4"]
+    networks: [proxy, backend]
+    depends_on:
+      file-db:
+        condition: service_healthy
+
+  file-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: file_security
+      POSTGRES_USER: file_security
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+    volumes:
+      - database:/var/lib/postgresql/data
+    mem_limit: 256m
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U file_security -d file_security"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  database:
+
+networks:
+  proxy:
+    external: true
+  backend:
+    internal: true

@@ -3,7 +3,9 @@ __pycache__/
 *.py[codz]
 *$py.class
 .idea
-docs
+/docs/*
+!/docs/migrations.md
+!/docs/runbook.md
 # C extensions
 *.so
 

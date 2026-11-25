@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from pathlib import Path
+from typing import BinaryIO
 
 from file_security.domain.enums import UploadFileFormat
 
@@ -33,3 +34,17 @@ class StructureInspectionResult:
     file_format: UploadFileFormat
     parser_version: str
     transformed: bool
+
+
+@dataclass(frozen=True, slots=True)
+class BatchUpload:
+    stream: BinaryIO
+    filename: str
+
+
+@dataclass(frozen=True, slots=True)
+class BatchItemResult:
+    index: int
+    accepted: bool
+    format: UploadFileFormat | None
+    error_code: str | None

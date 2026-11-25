@@ -4,6 +4,8 @@ services:
     environment:
       PARSER_TIMEOUT_SECONDS: ${PARSER_TIMEOUT_SECONDS:-10}
       PARSER_MAX_PROCESSES: ${PARSER_MAX_PROCESSES:-4}
+      FILE_SECURITY_CLEAN_FILES: ${FILE_SECURITY_CLEAN_FILES:-true}
+      FILE_SECURITY_OPTIMIZE_FILES: ${FILE_SECURITY_OPTIMIZE_FILES:-false}
       CLAMAV_HOST: clamav
       CLAMAV_PORT: "3310"
       DATABASE_URL: postgresql+psycopg://file_security:file_security@postgres:5432/file_security
